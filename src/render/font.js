@@ -131,6 +131,18 @@ export class FontBook {
     return { font, scale: 1, tight: false, bold: false, spacing: 1, ...options, name: spec };
   }
 
+  // Small fonts don't have every symbol. Swap in a close cousin rather
+  // than printing a question mark.
+  prepare(text, font) {
+    let out = '';
+    for (const ch of String(text)) {
+      const code = ch.codePointAt(0);
+      if (font.glyphs.has(code)) out += ch;
+      else out += FALLBACKS[ch] ?? ch;
+    }
+    return out;
+  }
+
   glyphFor(font, ch) {
     const code = ch.codePointAt(0);
     return font.glyphs.get(code) ?? font.glyphs.get(0xfffd) ?? font.glyphs.get(63);
@@ -146,6 +158,7 @@ export class FontBook {
 
   measure(text, faceSpec) {
     const face = this.face(faceSpec);
+    text = this.prepare(text, face.font);
     let w = 0;
     for (const ch of text) w += this.charWidth(face, ch);
     if (face.tight && text.length) w -= face.spacing * face.scale;
@@ -161,6 +174,7 @@ export class FontBook {
   draw(bitmap, text, x, y, faceSpec, ink = 1) {
     const face = this.face(faceSpec);
     const { font, scale } = face;
+    text = this.prepare(text, font);
     let cx = x;
     for (const ch of text) {
       const g = this.glyphFor(font, ch);
@@ -208,6 +222,18 @@ export class FontBook {
     return out;
   }
 }
+
+const FALLBACKS = {
+  '•': '·',
+  '…': '...',
+  '“': '"',
+  '”': '"',
+  '‘': "'",
+  '’': "'",
+  '–': '-',
+  '—': '-',
+  '×': 'x',
+};
 
 function stripUndefined(obj) {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));

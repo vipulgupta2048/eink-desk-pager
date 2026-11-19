@@ -186,8 +186,13 @@ export async function main(argv = process.argv.slice(2)) {
   switch (command) {
     case 'help':
     case '--help':
-    case '-h':
-      return out({}, HELP.trimEnd());
+    case '-h': {
+      const registry = await localRegistry(config);
+      const extra = Object.entries(registry.commands)
+        .map(([name, c]) => `  ${name.padEnd(21)} ${c.summary ?? c.description ?? ''}  [${c.plugin}]`)
+        .join('\n');
+      return out({}, `${HELP.trimEnd()}${extra ? `\n\nfrom plugins\n${extra}` : ''}`);
+    }
 
     case 'version':
     case '--version':

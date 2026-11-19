@@ -61,7 +61,8 @@ function evaluate(expr, ctx, filters) {
     const args = idx === -1 ? [] : splitArgs(part.slice(idx + 1));
     const fn = filters[name] ?? builtinFilters[name];
     if (!fn) throw new Error(`unknown filter "${name}"`);
-    value = fn(value, ...args);
+    // filters get the render context as `this`, so they can read `this.now`
+    value = fn.call(ctx, value, ...args);
   }
   return value;
 }

@@ -80,10 +80,15 @@ export class Renderer {
   context(packet, extra = {}) {
     const now = extra.now ?? new Date();
     const layout = this.layouts.has(packet.layout) ? this.layouts.get(packet.layout) : null;
-    const data = { ...(layout?.defaults?.data ?? {}), ...(packet.data ?? {}) };
+    const defaults = layout?.defaults ?? {};
+    const data = { ...(defaults.data ?? {}), ...(packet.data ?? {}) };
+    // a layout default fills in a field the packet left empty
+    const filled = { ...packet };
+    for (const [k, v] of Object.entries(defaults)) {
+      if (k !== 'data' && (filled[k] === undefined || filled[k] === '')) filled[k] = v;
+    }
     return {
-      ...(layout?.defaults ?? {}),
-      ...packet,
+      ...filled,
       data,
       now: now.toISOString(),
       screen: this.size,
@@ -213,12 +218,15 @@ function drawCircle(bmp, el, ctx, ox, oy) {
 
 function spriteFor(el) {
   if (el.art) return Bitmap.fromText(Array.isArray(el.art) ? el.art.join('\n') : el.art);
+  // a typo in data.icon shouldn't blank the whole screen
+  if (!this.sprites.has(el.name)) return el.fallback && this.sprites.has(el.fallback) ? this.sprites.get(el.fallback) : null;
   return this.sprites.get(el.name);
 }
 
 function drawSprite(bmp, el, ctx, ox, oy) {
   if (!el.name && !el.art) return;
   const s = spriteFor.call(this, el);
+  if (!s) return;
   const scale = el.scale ?? 1;
   let x = ox + (el.x ?? 0);
   let y = oy + (el.y ?? 0);
