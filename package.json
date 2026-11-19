@@ -1,0 +1,54 @@
+{
+  "name": "eink-desk-pager",
+  "version": "0.1.0",
+  "description": "A tiny e-ink pager for your desk. Your agents, your quotes and the people you love, on a Raspberry Pi Zero 2 W and a 2.13\" e-paper HAT.",
+  "type": "module",
+  "bin": {
+    "deskpager": "bin/deskpager.js"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "layouts",
+    "assets",
+    "content",
+    "examples",
+    "plugins",
+    "schema",
+    "os"
+  ],
+  "scripts": {
+    "test": "node --test test/unit/*.test.js test/e2e/*.test.js",
+    "test:unit": "node --test test/unit/*.test.js",
+    "test:e2e": "node --test test/e2e/*.test.js",
+    "gallery": "node scripts/gallery.js",
+    "start": "node bin/deskpager.js start"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "optionalDependencies": {
+    "spi-device": "^3.1.2"
+  },
+  "keywords": [
+    "e-ink",
+    "e-paper",
+    "raspberry-pi",
+    "pager",
+    "waveshare",
+    "mcp",
+    "notifications",
+    "agents"
+  ],
+  "author": "Vipul Gupta (@vipulgupta2048)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vipulgupta2048/eink-desk-pager.git"
+  },
+  "homepage": "https://github.com/vipulgupta2048/eink-desk-pager#readme",
+  "bugs": "https://github.com/vipulgupta2048/eink-desk-pager/issues"
+}

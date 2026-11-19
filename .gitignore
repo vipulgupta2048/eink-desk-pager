@@ -1,0 +1,6 @@
+node_modules/
+preview.png
+*.tmp
+.DS_Store
+/out/
+coverage/

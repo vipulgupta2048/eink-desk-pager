@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vipulgupta2048/eink-desk-pager/schema/packet.schema.json",
+  "title": "Desk Pager packet",
+  "description": "Everything the pager shows arrives as one of these. Send at least a title, a body, an image or a layout.",
+  "type": "object",
+  "properties": {
+    "v": { "const": 1, "description": "Packet format version. Leave it out or send 1." },
+    "id": { "type": "string", "description": "Unique id. Sending the same id twice is a no-op. Generated if missing." },
+    "from": { "type": "string", "description": "Who sent it, e.g. \"agent/review-bot\" or \"phone/shortcut\". Shown by some layouts." },
+    "layout": { "type": "string", "description": "Which layout draws it. GET /layouts or `deskpager layouts` lists them. Defaults to \"message\" (or \"image\" if image is set)." },
+    "title": { "type": "string", "description": "Short headline." },
+    "body": { "type": "string", "description": "The message itself." },
+    "data": { "type": "object", "description": "Anything else. Layouts read it with {{data.something}}.", "additionalProperties": true },
+    "priority": { "type": "integer", "minimum": 1, "maximum": 5, "default": 3, "description": "1 low ... 5 urgent. 5 pins the screen until it expires or is acked." },
+    "ttl": { "type": "number", "minimum": 0, "default": 0, "description": "Seconds until it disappears. 0 means it stays until removed." },
+    "replace_key": { "type": "string", "description": "A newer packet with the same key replaces this one instead of queueing next to it. Good for live status." },
+    "created_at": { "type": "string", "format": "date-time", "description": "ISO 8601. Filled in if missing." },
+    "image": { "type": "string", "description": "Base64 PNG (ideally 250x122). Drawn by the \"image\" layout, dithered to black and white." },
+    "invert": { "type": "boolean", "description": "Draw white on black." }
+  },
+  "anyOf": [
+    { "required": ["title"] },
+    { "required": ["body"] },
+    { "required": ["image"] },
+    { "required": ["layout"] }
+  ],
+  "additionalProperties": true
+}
