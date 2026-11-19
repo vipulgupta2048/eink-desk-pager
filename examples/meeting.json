@@ -1,0 +1,11 @@
+{
+  "layout": "status",
+  "from": "calendar",
+  "title": "Design sync",
+  "body": "Starts in 10 min, room 4B. Bring the onboarding sketches.",
+  "ttl": 900,
+  "data": {
+    "icon": "calendar",
+    "_note": "Calendar reminder with an icon, expires once the meeting starts"
+  }
+}

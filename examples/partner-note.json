@@ -1,0 +1,9 @@
+{
+  "layout": "heart",
+  "from": "phone/maya",
+  "body": "Proud of you today. Dinner's on me tonight.",
+  "data": {
+    "name": "Maya",
+    "_note": "A personal note with hearts, sent from a phone shortcut"
+  }
+}

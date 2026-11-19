@@ -1,0 +1,12 @@
+{
+  "layout": "big",
+  "from": "laptop/focus",
+  "body": "Heads down",
+  "invert": true,
+  "ttl": 3600,
+  "replace_key": "focus",
+  "data": {
+    "caption": "back at 3, knock if it's on fire",
+    "_note": "Do-not-disturb sign: inverted screen that clears itself after an hour"
+  }
+}

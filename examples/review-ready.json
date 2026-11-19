@@ -1,0 +1,9 @@
+{
+  "layout": "message",
+  "from": "agent/coder",
+  "title": "Review ready",
+  "body": "The login fix is done and tests pass. Have a look when you're free?",
+  "data": {
+    "_note": "An agent finishing a task: the everyday message layout with a title bar"
+  }
+}

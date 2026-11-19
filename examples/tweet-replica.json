@@ -1,0 +1,11 @@
+{
+  "layout": "agent-alert",
+  "from": "agent/command-code",
+  "title": "Command Code Alert",
+  "body": "3 agents waiting on you.",
+  "data": {
+    "usage": 64,
+    "footer": "GOAT plan • $2.03 spent",
+    "_note": "The screen from the photo: agent-alert with a usage bar and a footer line"
+  }
+}

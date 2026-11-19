@@ -1,0 +1,13 @@
+{
+  "layout": "status",
+  "from": "ci/main",
+  "title": "Build failed",
+  "body": "3 tests broke on main after the last merge.",
+  "priority": 5,
+  "ttl": 1800,
+  "data": {
+    "icon": "cross",
+    "alert": true,
+    "_note": "Urgent (priority 5) jumps the queue, and expires after 30 minutes via ttl"
+  }
+}

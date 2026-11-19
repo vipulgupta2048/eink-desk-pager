@@ -1,0 +1,10 @@
+{
+  "layout": "big",
+  "from": "phone/sam",
+  "body": "Coffee?",
+  "ttl": 900,
+  "data": {
+    "caption": "kitchen in 5, I'll grab the mugs",
+    "_note": "Big words with a caption, gone after 15 minutes"
+  }
+}

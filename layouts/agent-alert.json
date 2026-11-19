@@ -1,0 +1,46 @@
+{
+  "name": "agent-alert",
+  "description": "A cheerful alert from a coding agent: a headset bot, a usage bar and two short lines. Made for 'your agents need you' moments.",
+  "fields": {
+    "title": "header across the top, shown in capitals (default \"Agent alert\")",
+    "body": "first line under the bar, keep it short (e.g. \"3 agents waiting on you.\")",
+    "data.usage": "0-100, fills the bar and prints as a percentage",
+    "data.footer": "optional second line, small print (plan, model, branch, cost)"
+  },
+  "defaults": {
+    "data": { "usage": 0 }
+  },
+  "elements": [
+    { "type": "rect", "x": 3, "y": 3, "w": 244, "h": 116, "radius": 6 },
+
+    { "type": "sprite", "name": "sparkle", "x": 8, "y": 7 },
+    { "type": "rect", "x": 17, "y": 8, "w": 1, "h": 1, "fill": true },
+    { "type": "rect", "x": 9, "y": 17, "w": 1, "h": 1, "fill": true },
+    { "type": "rect", "x": 18, "y": 13, "w": 1, "h": 1, "fill": true },
+
+    { "type": "sprite", "name": "sparkle", "x": 235, "y": 7 },
+    { "type": "sprite", "name": "heart-tiny", "x": 226, "y": 9 },
+    { "type": "rect", "x": 240, "y": 17, "w": 1, "h": 1, "fill": true },
+
+    { "type": "sprite", "name": "heart-small", "x": 8, "y": 107 },
+    { "type": "sprite", "name": "sparkle-small", "x": 17, "y": 103 },
+    { "type": "rect", "x": 9, "y": 101, "w": 1, "h": 1, "fill": true },
+
+    { "type": "sprite", "name": "sparkle", "x": 235, "y": 108 },
+    { "type": "rect", "x": 230, "y": 113, "w": 1, "h": 1, "fill": true },
+    { "type": "rect", "x": 240, "y": 102, "w": 1, "h": 1, "fill": true },
+
+    { "type": "text", "x": 28, "y": 7, "w": 194, "h": 16, "text": "{{title | default:'Agent alert' | upper}}", "fit": ["title", "body", "small"], "align": "center", "wrap": false, "maxLines": 1 },
+
+    { "type": "line", "x1": 128, "y1": 29, "x2": 134, "y2": 29 },
+    { "type": "line", "x1": 124, "y1": 32, "x2": 133, "y2": 32 },
+    { "type": "line", "x1": 129, "y1": 35, "x2": 135, "y2": 35 },
+    { "type": "sprite", "name": "cat-run", "x": 138, "y": 26 },
+
+    { "type": "sprite", "name": "headset-bot", "x": 10, "y": 36 },
+    { "type": "bar", "x": 52, "y": 42, "w": 186, "h": 18, "radius": 8, "thickness": 2, "value": "{{data.usage | clamp}}", "label": "{{data.usage | round}}%", "font": { "name": "small", "bold": true } },
+
+    { "type": "text", "x": 12, "y": 71, "w": 226, "h": 16, "text": "{{body}}", "fit": ["body", "small"], "align": "center", "wrap": false, "maxLines": 1 },
+    { "type": "text", "when": "{{data.footer}}", "x": 24, "y": 91, "w": 202, "h": 16, "text": "{{data.footer}}", "fit": ["body", "small"], "align": "center", "wrap": false, "maxLines": 1 }
+  ]
+}

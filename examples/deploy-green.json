@@ -1,0 +1,11 @@
+{
+  "layout": "status",
+  "from": "deploy/web",
+  "title": "Deploy green",
+  "body": "v2.4.1 is live. Smoke tests passed in 41s.",
+  "replace_key": "deploy/web",
+  "data": {
+    "icon": "rocket",
+    "_note": "replace_key swaps out the earlier 'deploying...' packet instead of queueing a new one"
+  }
+}

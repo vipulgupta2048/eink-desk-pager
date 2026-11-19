@@ -1,0 +1,28 @@
+{
+  "name": "heart",
+  "description": "A soft note from someone you love. Little hearts, the message in the middle, their name at the bottom.",
+  "fields": {
+    "body": "the note itself",
+    "data.name": "who it's from, signed at the bottom right",
+    "data.sign": "the sign-off before the name (default \"love,\")"
+  },
+  "defaults": {
+    "data": { "sign": "love," }
+  },
+  "elements": [
+    { "type": "rect", "x": 0, "y": 0, "w": 250, "h": 122, "radius": 6 },
+    { "type": "rect", "x": 3, "y": 3, "w": 244, "h": 116, "radius": 4 },
+
+    { "type": "sprite", "name": "heart", "x": 9, "y": 9 },
+    { "type": "sprite", "name": "heart-tiny", "x": 21, "y": 13 },
+    { "type": "sprite", "name": "heart", "x": 232, "y": 9 },
+    { "type": "sprite", "name": "heart-tiny", "x": 224, "y": 13 },
+    { "type": "sprite", "name": "sparkle-small", "x": 10, "y": 106 },
+
+    { "type": "text", "x": 22, "y": 17, "w": 206, "h": 76, "text": "{{body}}", "fit": ["big", "body", "small"], "align": "center", "valign": "middle" },
+
+    { "type": "line", "x1": 108, "y1": 97, "x2": 142, "y2": 97, "dashed": true },
+    { "type": "text", "when": "{{data.name}}", "x": 30, "y": 102, "w": 198, "h": 16, "text": "{{data.sign}} {{data.name}}", "fit": ["body", "small"], "align": "right", "maxLines": 1 },
+    { "type": "sprite", "when": "{{data.name}}", "name": "heart-small", "x": 232, "y": 106 }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "layout": "list",
+  "from": "cron/standup",
+  "title": "Standup",
+  "data": {
+    "items": [
+      { "text": "Merge the search fix", "done": true },
+      { "text": "Reply to Priya's review", "done": true },
+      "Pair on the flaky test",
+      "Write up the outage notes",
+      "Book the team lunch"
+    ],
+    "_note": "A checklist: items can be plain strings or {text, done}"
+  }
+}

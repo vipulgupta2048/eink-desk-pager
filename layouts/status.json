@@ -1,0 +1,30 @@
+{
+  "name": "status",
+  "description": "An icon on the left, a title and a line or two of detail. Good for builds, deploys, reminders and do-not-disturb.",
+  "fields": {
+    "title": "short headline (\"Build failed\")",
+    "body": "a line or two of detail",
+    "data.icon": "sprite name: bell, check, cross, coffee, build, rocket, moon, calendar, mail (default bell)",
+    "data.alert": "true fills the icon panel black, for things that need eyes now",
+    "from": "shown small at the bottom right when set"
+  },
+  "defaults": {
+    "data": { "icon": "bell" }
+  },
+  "elements": [
+    { "type": "rect", "x": 0, "y": 0, "w": 250, "h": 122, "radius": 4, "thickness": 2 },
+
+    { "type": "group", "unless": "{{data.alert}}", "children": [
+      { "type": "sprite", "name": "{{data.icon}}", "x": 12, "y": 45, "scale": 2 },
+      { "type": "line", "x1": 55, "y1": 12, "x2": 55, "y2": 109, "dashed": true }
+    ]},
+    { "type": "group", "when": "{{data.alert}}", "children": [
+      { "type": "rect", "x": 4, "y": 4, "w": 50, "h": 114, "radius": 2, "fill": true },
+      { "type": "sprite", "name": "{{data.icon}}", "x": 13, "y": 45, "scale": 2, "ink": 0 }
+    ]},
+
+    { "type": "text", "x": 64, "y": 10, "w": 176, "h": 24, "text": "{{title}}", "fit": ["big", "title", "small"], "maxLines": 1 },
+    { "type": "text", "x": 64, "y": 40, "w": 176, "h": 64, "text": "{{body}}", "fit": ["body", "small"] },
+    { "type": "text", "when": "{{from}}", "x": 64, "y": 108, "w": 178, "h": 10, "text": "{{from}}", "font": "tiny", "align": "right", "wrap": false }
+  ]
+}

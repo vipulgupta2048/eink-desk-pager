@@ -1,0 +1,23 @@
+{
+  "name": "list",
+  "description": "A short checklist under a title bar. Up to 5 rows; done items get a ticked box.",
+  "fields": {
+    "title": "what the list is (\"Standup\", \"Before you leave\"), default \"To do\"",
+    "data.items": "up to 5 entries, each a string or { \"text\": \"...\", \"done\": true }"
+  },
+  "defaults": {
+    "data": { "items": [] }
+  },
+  "elements": [
+    { "type": "rect", "x": 0, "y": 0, "w": 250, "h": 122, "radius": 4, "thickness": 2 },
+    { "type": "rect", "x": 4, "y": 4, "w": 242, "h": 18, "radius": 2, "fill": true },
+    { "type": "text", "x": 10, "y": 5, "w": 230, "h": 16, "text": "{{title | default:'To do' | upper}}", "font": "title", "ink": 0, "wrap": false, "maxLines": 1 },
+
+    { "type": "each", "items": "{{data.items}}", "as": "item", "limit": 5, "x": 0, "y": 26, "dy": 18, "children": [
+      { "type": "rect", "x": 10, "y": 2, "w": 11, "h": 11, "radius": 1 },
+      { "type": "sprite", "when": "{{item.done}}", "name": "tick", "x": 12, "y": 4 },
+      { "type": "text", "when": "{{item.text}}", "x": 28, "y": 0, "w": 212, "h": 16, "text": "{{item.text}}", "font": "body", "maxLines": 1 },
+      { "type": "text", "unless": "{{item.text}}", "x": 28, "y": 0, "w": 212, "h": 16, "text": "{{item}}", "font": "body", "maxLines": 1 }
+    ]}
+  ]
+}
