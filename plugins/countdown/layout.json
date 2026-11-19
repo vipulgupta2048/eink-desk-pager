@@ -1,0 +1,26 @@
+{
+  "name": "countdown",
+  "description": "N days until something. The number counts down by itself, no need to resend.",
+  "fields": {
+    "data.date": "the day you are counting to, YYYY-MM-DD",
+    "data.label": "what happens that day, e.g. Christmas"
+  },
+  "elements": [
+    { "type": "rect", "x": 0, "y": 0, "w": 250, "h": 122, "radius": 4, "thickness": 2 },
+
+    { "type": "rect", "x": 6, "y": 6, "w": 112, "h": 110, "radius": 3, "fill": true },
+    { "type": "text", "when": "{{data.date | days_until}}", "x": 8, "y": 10, "w": 108, "h": 70, "text": "{{data.date | days_until}}", "fit": [{ "name": "huge", "scale": 2 }, "huge", "big"], "align": "center", "valign": "middle", "wrap": false, "ink": 0 },
+    { "type": "line", "when": "{{data.date | days_until}}", "x1": 30, "y1": 86, "x2": 94, "y2": 86, "dashed": true, "ink": 0 },
+    { "type": "text", "when": "{{data.date | days_until}}", "x": 8, "y": 92, "w": 108, "h": 14, "text": "DAY{{data.date | days_until | plural:'',S}}", "font": "title", "align": "center", "wrap": false, "ink": 0 },
+    { "type": "text", "unless": "{{data.date | days_until}}", "x": 8, "y": 10, "w": 108, "h": 102, "text": "TODAY", "fit": ["huge", "big"], "align": "center", "valign": "middle", "wrap": false, "ink": 0 },
+
+    { "type": "text", "when": "{{data.date | days_until}}", "x": 124, "y": 10, "w": 120, "h": 12, "text": "until", "font": "small", "align": "center", "wrap": false },
+    { "type": "text", "unless": "{{data.date | days_until}}", "x": 124, "y": 10, "w": 120, "h": 12, "text": "it's", "font": "small", "align": "center", "wrap": false },
+    { "type": "text", "x": 126, "y": 24, "w": 116, "h": 58, "text": "{{data.label | default:'the big day'}}", "fit": ["big", "body", "small"], "align": "center", "valign": "middle" },
+    { "type": "line", "x1": 140, "y1": 88, "x2": 228, "y2": 88, "dashed": true },
+    { "type": "text", "x": 124, "y": 93, "w": 120, "h": 10, "text": "{{data.date}}", "font": "tiny", "align": "center", "wrap": false },
+    { "type": "circle", "x": 172, "y": 110, "r": 2 },
+    { "type": "circle", "x": 184, "y": 110, "r": 2, "fill": true },
+    { "type": "circle", "x": 196, "y": 110, "r": 2 }
+  ]
+}

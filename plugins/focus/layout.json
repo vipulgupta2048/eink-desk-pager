@@ -1,0 +1,24 @@
+{
+  "name": "focus",
+  "description": "A focus timer. Minutes left in big digits and a bar that fills as time passes.",
+  "fields": {
+    "data.started_at": "ISO time the session started",
+    "data.ends_at": "ISO time the session ends",
+    "data.task": "optional, what you are working on"
+  },
+  "elements": [
+    { "type": "rect", "x": 0, "y": 0, "w": 250, "h": 122, "radius": 4, "thickness": 2 },
+
+    { "type": "rect", "x": 4, "y": 4, "w": 242, "h": 18, "radius": 2, "fill": true },
+    { "type": "text", "x": 10, "y": 5, "w": 100, "h": 16, "text": "FOCUS", "font": "title", "ink": 0, "wrap": false },
+    { "type": "circle", "x": 64, "y": 13, "r": 2, "fill": true, "ink": 0 },
+    { "type": "text", "when": "{{data.ends_at | default:''}}", "x": 120, "y": 8, "w": 120, "h": 12, "text": "until {{data.ends_at | time}}", "font": "small", "ink": 0, "align": "right", "wrap": false },
+
+    { "type": "text", "when": "{{data.ends_at | minutes_left}}", "x": 8, "y": 24, "w": 140, "h": 64, "text": "{{data.ends_at | minutes_left}}", "fit": [{ "name": "huge", "scale": 2 }, "huge"], "align": "right", "valign": "middle", "wrap": false },
+    { "type": "text", "when": "{{data.ends_at | minutes_left}}", "x": 154, "y": 56, "w": 80, "h": 26, "text": "min", "font": "big", "wrap": false },
+    { "type": "text", "unless": "{{data.ends_at | minutes_left}}", "x": 8, "y": 26, "w": 234, "h": 60, "text": "time's up", "fit": ["huge", "big"], "align": "center", "valign": "middle", "wrap": false },
+
+    { "type": "text", "when": "{{data.task | default:''}}", "x": 10, "y": 86, "w": 230, "h": 12, "text": "{{data.task}}", "font": "small", "align": "center", "maxLines": 1 },
+    { "type": "bar", "x": 10, "y": 102, "w": 230, "h": 13, "radius": 3, "value": "{{data | elapsed_pct}}", "label": "{{data | elapsed_pct}}%", "font": "tiny" }
+  ]
+}
