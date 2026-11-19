@@ -100,7 +100,8 @@ export async function loadPlugins(registry, config, { send = async () => { throw
   for (const name of wanted) {
     try {
       const mod = await import(resolvePlugin(name, config.pluginDir));
-      const plugin = mod.default ?? mod;
+      // copy it: a module namespace object is frozen
+      const plugin = { ...(mod.default ?? mod) };
       if (typeof plugin.setup !== 'function') throw new Error('plugin has no setup() function');
       plugin.name ??= name;
       await plugin.setup(pluginApi(registry, plugin, { config, send }));

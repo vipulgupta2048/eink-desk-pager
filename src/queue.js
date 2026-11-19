@@ -105,8 +105,8 @@ export class Queue {
     const urgent = live.filter((p) => p.priority >= 5);
     if (urgent.length) return urgent[0];
 
-    // Rotate within the top priority band only. A pile of priority-1
-    // chatter shouldn't push a priority-4 message off the screen.
+    // Normal and important messages (3+) take turns. Low priority ones only
+    // get a turn when nothing more important is queued.
     const top = live[0].priority;
     const band = live.filter((p) => p.priority === top || p.priority >= 3);
     if (now - this.shownAt >= this.rotateSeconds * 1000 || this.shownAt === 0) {

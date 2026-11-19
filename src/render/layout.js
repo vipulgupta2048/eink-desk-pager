@@ -90,9 +90,9 @@ export class Renderer {
     return {
       ...filled,
       data,
+      ...extra,
       now: now.toISOString(),
       screen: this.size,
-      ...extra,
     };
   }
 

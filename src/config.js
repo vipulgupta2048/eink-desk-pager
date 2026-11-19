@@ -51,7 +51,7 @@ function isObject(v) {
 }
 
 export function merge(base, extra) {
-  const out = { ...base };
+  const out = structuredClone(base);
   for (const [k, v] of Object.entries(extra ?? {})) {
     out[k] = isObject(v) && isObject(base[k]) ? merge(base[k], v) : v;
   }

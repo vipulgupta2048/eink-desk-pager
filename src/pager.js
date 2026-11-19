@@ -25,6 +25,7 @@ export class Pager {
     this.startedAt = null;
     this.renderTimer = null;
     this.rendering = Promise.resolve();
+    this.stopped = false;
     this.stateFile = config.queueFile ? path.join(path.dirname(config.queueFile), 'transports.json') : null;
     this.transportState = this.readState();
   }
@@ -84,6 +85,7 @@ export class Pager {
   }
 
   async stop() {
+    this.stopped = true;
     clearInterval(this.tick);
     clearTimeout(this.renderTimer);
     for (const t of this.transports) await t.stop?.();
@@ -110,6 +112,7 @@ export class Pager {
   }
 
   scheduleRefresh() {
+    if (this.stopped) return;
     // collapse bursts ("send 10 packets") into one refresh
     clearTimeout(this.renderTimer);
     this.renderTimer = setTimeout(() => this.refresh().catch((err) => this.log(`refresh failed: ${err.message}`)), 250);
@@ -130,11 +133,20 @@ export class Pager {
   // Render without queueing. Lets agents check what a packet will look like.
   preview(input) {
     const packet = normalize(input, { now: this.now() });
-    return this.renderPacket(packet);
+    if (!this.renderer.layouts.has(packet.layout)) {
+      throw Object.assign(new Error(`unknown layout "${packet.layout}". Known: ${this.renderer.layouts.names().join(', ')}`), { status: 400 });
+    }
+    try {
+      return this.renderPacket(packet);
+    } catch (err) {
+      // nearly always a bad image or a layout reading a field wrong
+      throw Object.assign(new Error(`could not render that packet: ${err.message}`), { status: 400 });
+    }
   }
 
   async refresh({ force = false } = {}) {
     const run = async () => {
+      if (this.stopped) return false;
       let packet = this.currentPacket();
       for (const fn of this.registry.hooks.render) packet = (await fn(packet)) ?? packet;
       let frame;
@@ -150,6 +162,7 @@ export class Pager {
       if (!force && inQuietHours(this.config.quietHours, now)) return false;
       const wait = (this.config.minRefreshSeconds ?? 0) * 1000 - (now.getTime() - this.lastRefresh);
       if (!force && wait > 0) {
+        clearTimeout(this.renderTimer);
         this.renderTimer = setTimeout(() => this.refresh().catch(() => {}), wait);
         this.renderTimer.unref?.();
         return false;

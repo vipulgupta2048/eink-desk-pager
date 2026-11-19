@@ -43,7 +43,7 @@ const COMMON = {
 function coerce(v) {
   if (v === 'true') return true;
   if (v === 'false') return false;
-  if (v !== '' && !Number.isNaN(Number(v))) return Number(v);
+  if (v.trim() !== '' && !Number.isNaN(Number(v))) return Number(v);
   if (/^[[{]/.test(v)) {
     try {
       return JSON.parse(v);
@@ -65,6 +65,9 @@ export function parseData(list = []) {
     const eq = item.indexOf('=');
     if (eq < 1) throw new Error(`--data expects key=value, got "${item}"`);
     const keys = item.slice(0, eq).split('.');
+    if (keys.some((k) => k === '__proto__' || k === 'constructor' || k === 'prototype')) {
+      throw new Error(`--data key "${item.slice(0, eq)}" is not allowed`);
+    }
     let cur = data;
     while (keys.length > 1) {
       const k = keys.shift();

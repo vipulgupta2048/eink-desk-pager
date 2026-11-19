@@ -10,7 +10,10 @@ export function ntfyMessageToPacket(msg) {
   const text = msg.message ?? '';
   if (text.trim().startsWith('{')) {
     try {
-      return JSON.parse(text);
+      const packet = JSON.parse(text);
+      // so a replayed message is recognised as the same one
+      packet.id ??= `ntfy-${msg.id}`;
+      return packet;
     } catch {
       // not JSON after all, fall through
     }
@@ -29,6 +32,7 @@ export function createNtfyTransport({ server = 'https://ntfy.sh', topic, token =
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
   let controller = null;
   let stopped = false;
+  let wakeUp = null;
 
   async function handleLine(line, onPacket, log) {
     if (!line.trim()) return;
@@ -86,7 +90,12 @@ export function createNtfyTransport({ server = 'https://ntfy.sh', topic, token =
             if (stopped) return;
             log(`ntfy: ${err.message}, retrying in ${Math.round(retryMs / 1000)}s`);
           }
-          if (!stopped) await new Promise((r) => setTimeout(r, retryMs));
+          if (!stopped) {
+            await new Promise((r) => {
+              const timer = setTimeout(r, retryMs);
+              wakeUp = () => { clearTimeout(timer); r(); };
+            });
+          }
         }
       };
       this.running = loop();
@@ -94,6 +103,7 @@ export function createNtfyTransport({ server = 'https://ntfy.sh', topic, token =
     async stop() {
       stopped = true;
       controller?.abort();
+      wakeUp?.();
       await this.running?.catch(() => {});
     },
     catchUp,

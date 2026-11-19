@@ -45,7 +45,11 @@ function authorised(req, url, token) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-const PREVIEW_PAGE = (token) => `<!doctype html>
+// The token only ends up in the page if it was the right one (we checked
+// before getting here), and even then it's URL-encoded, never raw.
+const PREVIEW_PAGE = (rawToken) => {
+  const token = rawToken ? encodeURIComponent(rawToken) : '';
+  return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -63,7 +67,7 @@ const PREVIEW_PAGE = (token) => `<!doctype html>
   <p id="status">live preview, refreshes every 2s</p>
 </div>
 <script>
-  const q = ${JSON.stringify(token ? `&token=${token}` : '')};
+  const q = ${JSON.stringify(token ? `&token=${token}` : '').replace(/</g, '\\u003c')};
   setInterval(async () => {
     try {
       const s = await (await fetch('/status?x=1' + q)).json();
@@ -73,6 +77,7 @@ const PREVIEW_PAGE = (token) => `<!doctype html>
   }, 2000);
 </script>
 </html>`;
+};
 
 export function startHttp(pager, { host = '0.0.0.0', port = 8080, token = null } = {}) {
   const server = http.createServer(async (req, res) => {
@@ -82,7 +87,7 @@ export function startHttp(pager, { host = '0.0.0.0', port = 8080, token = null }
     if (!authorised(req, url, token)) return send(res, 401, { ok: false, error: 'missing or wrong token' });
 
     try {
-      if (route === 'GET /') return send(res, 200, PREVIEW_PAGE(url.searchParams.get('token')), 'text/html; charset=utf-8');
+      if (route === 'GET /') return send(res, 200, PREVIEW_PAGE(token ? url.searchParams.get('token') : null), 'text/html; charset=utf-8');
 
       if (route === 'GET /status') return send(res, 200, pager.status());
 
