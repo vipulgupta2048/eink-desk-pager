@@ -1,0 +1,10 @@
+# Keep the build context small and the image free of local junk.
+.git
+node_modules
+coverage
+out
+preview.png
+*.tmp
+.DS_Store
+docs
+os

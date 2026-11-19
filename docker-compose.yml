@@ -1,0 +1,56 @@
+# Watch the pager without a Pi:
+#
+#   docker compose up --build
+#   open http://localhost:8080
+#
+# `pager` draws each screen to a PNG (kept in the `screens` volume) and serves
+# a live preview. `sender` waits until the pager is healthy, then cycles
+# through the bundled examples so there's something to look at.
+#
+# Just the tests:  docker compose run --rm test
+
+services:
+  pager:
+    build: .
+    image: deskpager:local
+    command: ["deskpager", "start", "--display", "png"]
+    ports:
+      - "8080:8080"
+    volumes:
+      - screens:/data
+    restart: unless-stopped
+
+  sender:
+    # same image the pager builds, never pulled from a registry
+    image: deskpager:local
+    pull_policy: never
+    depends_on:
+      pager:
+        condition: service_healthy
+    environment:
+      DESKPAGER_URL: http://pager:8080
+    # $$ so compose leaves the shell variables alone
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          for f in /app/examples/*.json; do
+            name=$$(basename "$$f" .json)
+            echo "sending $$name"
+            deskpager send --example "$$name" || true
+            sleep 15
+          done
+        done
+    healthcheck:
+      disable: true
+
+  test:
+    image: deskpager:local
+    build: .
+    profiles: ["test"]
+    healthcheck:
+      disable: true
+
+volumes:
+  screens:
