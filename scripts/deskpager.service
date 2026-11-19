@@ -1,0 +1,58 @@
+# systemd unit for the E-ink Desk Pager.
+#
+# scripts/install.sh copies this to /etc/systemd/system/deskpager.service and
+# swaps in your user and the real path to `deskpager`. Installing by hand?
+# Change User=, Group= and ExecStart= below, then:
+#
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now deskpager
+#   journalctl -u deskpager -f
+
+[Unit]
+Description=E-ink Desk Pager
+Documentation=https://github.com/vipulgupta2048/eink-desk-pager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pager
+Group=pager
+# The e-paper HAT needs /dev/spidev0.0 (group spi) and /dev/gpiomem (group gpio).
+SupplementaryGroups=spi gpio
+ExecStart=/usr/local/bin/deskpager start
+Restart=on-failure
+RestartSec=5
+# give the panel time to finish a refresh before we're killed
+TimeoutStopSec=20
+
+# Config is read from ~/.config/deskpager. The queue and the PNG screens go
+# in /var/lib/deskpager, which systemd creates and hands to User= for us.
+StateDirectory=deskpager
+Environment=DESKPAGER_STATE_DIR=/var/lib/deskpager
+Environment=NODE_ENV=production
+
+# Hardening. PrivateDevices and DevicePolicy are left alone on purpose:
+# they would hide /dev/spidev0.0 and /dev/gpiomem from us.
+# MemoryDenyWriteExecute is also off, since Node's JIT needs it.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ProtectHostname=true
+ProtectClock=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+# Wi-Fi for the pager. Netplan v2, read by cloud-init on the first boot.
+# Copy onto the "bootfs" partition, replacing the network-config already there.
+#
+# CHANGE_ME: your network name, password and two-letter country code.
+# The country matters: the Wi-Fi radio stays off until it is set.
+# The Pi Zero 2 W only does 2.4 GHz, so pick that network if yours is split.
+network:
+  version: 2
+  wifis:
+    renderer: NetworkManager
+    wlan0:
+      dhcp4: true
+      optional: true
+      regulatory-domain: "CHANGE_ME"   # e.g. "US", "GB", "IN", "DE"
+      access-points:
+        "CHANGE_ME_WIFI_NAME":
+          password: "CHANGE_ME_WIFI_PASSWORD"

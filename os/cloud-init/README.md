@@ -1,0 +1,75 @@
+# Setting up the Pi without Raspberry Pi Imager
+
+Raspberry Pi OS Lite (Trixie) sets itself up on first boot with
+[cloud-init](https://cloudinit.readthedocs.io/). It reads two files from the
+small FAT partition on the card, the one your laptop mounts as **bootfs**:
+
+- `user-data`: hostname, the `pager` user, your SSH key, timezone, SPI, and a
+  first-boot run of `scripts/install.sh`
+- `network-config`: your Wi-Fi name, password and country
+
+**Using Raspberry Pi Imager?** Skip all of this. Its OS customisation screen
+writes these same two files for you. Set the hostname to `pager`, then SSH in
+and run the installer yourself:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/vipulgupta2048/eink-desk-pager/main/scripts/install.sh | bash
+```
+
+## With balenaEtcher (or `dd`)
+
+1. Flash Raspberry Pi OS Lite (64-bit) to the card.
+2. Unplug and replug the card so **bootfs** mounts.
+3. Open `user-data` and `network-config` from this folder and replace every
+   `CHANGE_ME`: your SSH public key, timezone, Wi-Fi name, password and
+   country code.
+4. Copy both onto **bootfs**, overwriting the files already there. Leave
+   `meta-data` alone.
+5. Eject, put the card in the Pi and power it up.
+
+The first boot takes a while on a Zero 2 W (10 to 15 minutes is normal): it
+updates apt, installs Node and the pager, then reboots once so SPI comes up.
+After that:
+
+```sh
+ssh pager@pager.local
+deskpager doctor
+```
+
+Then open http://pager.local:8080 to see what the screen shows. The installer
+prints a token in `/var/log/cloud-init-output.log`, and it lives in
+`~/.config/deskpager/config.json` too.
+
+cloud-init only reads these files on the very first boot. If you got
+something wrong, it's quickest to reflash and start over.
+
+## DietPi
+
+DietPi doesn't use cloud-init. It has its own files on the boot partition:
+`dietpi.txt` and `dietpi-wifi.txt`. Set these in `dietpi.txt`:
+
+```ini
+AUTO_SETUP_NET_HOSTNAME=pager
+AUTO_SETUP_NET_WIFI_ENABLED=1
+AUTO_SETUP_NET_WIFI_COUNTRY_CODE=US
+AUTO_SETUP_TIMEZONE=Europe/London
+AUTO_SETUP_GLOBAL_PASSWORD=pick-something-better
+```
+
+and your network in `dietpi-wifi.txt`:
+
+```sh
+aWIFI_SSID[0]='your network'
+aWIFI_KEY[0]='your password'
+```
+
+DietPi doesn't turn SPI on by default. Either run `dietpi-config` and enable
+SPI under Advanced Options, or add this line to `config.txt` on the boot
+partition before the first boot:
+
+```
+dtparam=spi=on
+```
+
+Then log in and run the installer as above. It also installs `pinctrl` (from
+`raspi-utils`) if it's missing, which DietPi doesn't ship.

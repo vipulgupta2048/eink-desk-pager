@@ -1,0 +1,58 @@
+#cloud-config
+# First-boot setup for an E-ink Desk Pager on Raspberry Pi OS Lite (Trixie).
+#
+# Copy this file onto the "bootfs" partition after flashing, replacing the
+# user-data that is already there. Search for CHANGE_ME and fill in each one.
+# cloud-init only reads this on the very first boot, so edit before you boot.
+#
+# The first line must stay "#cloud-config", exactly as written.
+
+hostname: pager
+manage_etc_hosts: true
+
+# CHANGE_ME: your timezone, e.g. America/New_York, Asia/Kolkata, Europe/Berlin.
+# The full list is in `timedatectl list-timezones`.
+timezone: Etc/UTC
+
+users:
+  - name: pager
+    gecos: Desk Pager
+    shell: /bin/bash
+    groups: [sudo, spi, gpio]
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    # CHANGE_ME: paste your public key, usually ~/.ssh/id_ed25519.pub on your
+    # laptop. No key yet? Run: ssh-keygen -t ed25519
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA_CHANGE_ME_paste_your_public_key_here you@laptop
+    lock_passwd: true
+    # Rather log in with a password? Make a hash on your laptop with
+    #   openssl passwd -6
+    # then uncomment the next line, paste the hash in place of CHANGE_ME,
+    # flip lock_passwd above to false and ssh_pwauth below to true.
+    # hashed_passwd: CHANGE_ME
+
+enable_ssh: true
+ssh_pwauth: false
+
+# Raspberry Pi OS extension: turns SPI on, which the e-paper HAT needs.
+# The installer below does the same thing as a fallback.
+rpi:
+  interfaces:
+    spi: true
+
+package_update: true
+packages:
+  - curl
+  - ca-certificates
+
+# Fetch and run the installer as root, set up for the `pager` user.
+# It installs Node, the deskpager CLI, a config file and the systemd service.
+# Output ends up in /var/log/cloud-init-output.log if you need to look.
+runcmd:
+  - [sh, -c, "curl -fsSL https://raw.githubusercontent.com/vipulgupta2048/eink-desk-pager/main/scripts/install.sh | bash -s -- --user pager"]
+
+# SPI only shows up after a reboot, so do one once everything is in place.
+power_state:
+  mode: reboot
+  message: deskpager installed, rebooting so SPI comes up
+  condition: true
