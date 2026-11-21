@@ -32,15 +32,15 @@ StateDirectory=deskpager
 Environment=DESKPAGER_STATE_DIR=/var/lib/deskpager
 Environment=NODE_ENV=production
 
-# Hardening. PrivateDevices and DevicePolicy are left alone on purpose:
-# they would hide /dev/spidev0.0 and /dev/gpiomem from us.
+# Hardening. PrivateDevices, DevicePolicy and ProtectClock are left alone on
+# purpose: each one closes off /dev, which hides /dev/spidev0.0 and
+# /dev/gpiomem from us (ProtectClock does it by implying DeviceAllow=char-rtc).
 # MemoryDenyWriteExecute is also off, since Node's JIT needs it.
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
 PrivateTmp=true
 ProtectHostname=true
-ProtectClock=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectKernelLogs=true

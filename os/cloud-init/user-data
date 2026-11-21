@@ -31,14 +31,26 @@ users:
     # flip lock_passwd above to false and ssh_pwauth below to true.
     # hashed_passwd: CHANGE_ME
 
-enable_ssh: true
+# sshd ships disabled on Raspberry Pi OS. cloud-init writes your key but won't
+# switch the service on, so runcmd below does that.
 ssh_pwauth: false
 
-# Raspberry Pi OS extension: turns SPI on, which the e-paper HAT needs.
-# The installer below does the same thing as a fallback.
+# Raspberry Pi OS extension: turns SPI on, which the e-paper HAT needs. It
+# reboots the Pi straight away to apply it, and cloud-init carries on with
+# the rest after that reboot. The installer turns SPI on too, as a fallback.
 rpi:
   interfaces:
     spi: true
+
+# The Zero 2 W has no clock battery, so until it reaches a time server its
+# clock can be behind the apt mirrors, and apt refuses to update. Same
+# workaround Raspberry Pi Imager writes.
+apt:
+  preserve_sources_list: true
+  conf: |
+    Acquire {
+      Check-Date "false";
+    };
 
 package_update: true
 packages:
@@ -49,10 +61,12 @@ packages:
 # It installs Node, the deskpager CLI, a config file and the systemd service.
 # Output ends up in /var/log/cloud-init-output.log if you need to look.
 runcmd:
-  - [sh, -c, "curl -fsSL https://raw.githubusercontent.com/vipulgupta2048/eink-desk-pager/main/scripts/install.sh | bash -s -- --user pager"]
+  - [systemctl, enable, --now, ssh]
+  - [bash, -c, "set -o pipefail; curl -fsSL https://raw.githubusercontent.com/vipulgupta2048/eink-desk-pager/main/scripts/install.sh | bash -s -- --user pager"]
 
-# SPI only shows up after a reboot, so do one once everything is in place.
+# If SPI still isn't up (the rpi: block above didn't run), reboot once more
+# so the installer's own SPI change takes effect.
 power_state:
   mode: reboot
   message: deskpager installed, rebooting so SPI comes up
-  condition: true
+  condition: test ! -e /dev/spidev0.0

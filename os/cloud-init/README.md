@@ -27,18 +27,18 @@ curl -fsSL https://raw.githubusercontent.com/vipulgupta2048/eink-desk-pager/main
    `meta-data` alone.
 5. Eject, put the card in the Pi and power it up.
 
-The first boot takes a while on a Zero 2 W (10 to 15 minutes is normal): it
-updates apt, installs Node and the pager, then reboots once so SPI comes up.
-After that:
+The first boot takes a while on a Zero 2 W (10 to 15 minutes is normal). It
+reboots once early on to turn SPI on, then updates apt and installs Node and
+the pager. Leave it powered until `pager.local` answers, then:
 
 ```sh
 ssh pager@pager.local
 deskpager doctor
 ```
 
-Then open http://pager.local:8080 to see what the screen shows. The installer
-prints a token in `/var/log/cloud-init-output.log`, and it lives in
-`~/.config/deskpager/config.json` too.
+The installer made a token for you. It's in `~/.config/deskpager/config.json`
+(and in `/var/log/cloud-init-output.log`). Open
+`http://pager.local:8080/?token=<your token>` to see what the screen shows.
 
 cloud-init only reads these files on the very first boot. If you got
 something wrong, it's quickest to reflash and start over.
@@ -72,4 +72,4 @@ dtparam=spi=on
 ```
 
 Then log in and run the installer as above. It also installs `pinctrl` (from
-`raspi-utils`) if it's missing, which DietPi doesn't ship.
+`raspi-utils-core`) if it's missing, which DietPi doesn't ship.

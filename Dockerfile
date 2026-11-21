@@ -12,7 +12,7 @@
 # On x86 that goes through QEMU emulation under the hood. It's slower, but
 # fine, and it's a decent check that nothing breaks on the Pi's CPU.
 
-FROM node:22-trixie-slim
+FROM node:24-trixie-slim
 
 WORKDIR /app
 

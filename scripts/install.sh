@@ -14,17 +14,22 @@
 #   --user <name>    who the pager runs as (default: you, or "pager" when run as root)
 #   --from-source    install from this checkout instead of npm
 #   --no-service     skip the systemd unit
-#   --nodesource     install Node 22 from NodeSource even if apt's Node is fine
+#   --nodesource     install Node 24 from NodeSource even if apt's Node is fine
 #   -h, --help       this text
 
 set -euo pipefail
+
+# Everything is in one { } block so bash reads the whole script before running
+# any of it. With curl | bash, stdin *is* the script: this way a half-finished
+# download runs nothing, and apt or npm can't swallow the rest of it.
+{
 
 REPO_RAW="https://raw.githubusercontent.com/vipulgupta2048/eink-desk-pager/main"
 # Until the package is on npm, install straight from the GitHub tarball (no git
 # needed on the Pi). Set DESKPAGER_PKG=eink-desk-pager to use npm instead.
 PKG="${DESKPAGER_PKG:-https://github.com/vipulgupta2048/eink-desk-pager/archive/refs/heads/main.tar.gz}"
 NODE_MIN=20
-NODE_SOURCE_MAJOR=22
+NODE_SOURCE_MAJOR=24
 
 TARGET_USER=""
 FROM_SOURCE=0
@@ -75,7 +80,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ "$(uname -s)" = "Linux" ] || die "this installer is for the Pi (Linux). On a Mac, try: npm install -g eink-desk-pager"
+[ "$(uname -s)" = "Linux" ] || die "this installer is for the Pi (Linux). On a Mac, try: npm install -g $PKG"
 
 if [ "$(id -u)" -eq 0 ]; then
   SUDO=""
@@ -103,7 +108,7 @@ if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
 REPO_DIR=""
-if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/../package.json" ] && grep -q "\"name\": \"$PKG\"" "$SCRIPT_DIR/../package.json"; then
+if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/../package.json" ] && grep -q '"name": "eink-desk-pager"' "$SCRIPT_DIR/../package.json"; then
   REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 fi
 if [ "$FROM_SOURCE" -eq 1 ] && [ -z "$REPO_DIR" ]; then
@@ -111,12 +116,15 @@ if [ "$FROM_SOURCE" -eq 1 ] && [ -z "$REPO_DIR" ]; then
 fi
 
 APT_UPDATED=0
-apt_install() {
-  command -v apt-get >/dev/null || die "no apt-get here; install $* by hand and run me again"
+apt_update() {
   if [ "$APT_UPDATED" -eq 0 ]; then
     $SUDO apt-get update -qq
     APT_UPDATED=1
   fi
+}
+apt_install() {
+  command -v apt-get >/dev/null || die "no apt-get here; install $* by hand and run me again"
+  apt_update
   $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" >/dev/null
 }
 
@@ -187,6 +195,8 @@ if [ "$(node_major)" -ge "$NODE_MIN" ] && [ "$FORCE_NODESOURCE" -eq 0 ]; then
 else
   candidate=0
   if [ "$FORCE_NODESOURCE" -eq 0 ] && command -v apt-cache >/dev/null; then
+    # A fresh image may have no package lists yet, so update before asking.
+    apt_update
     # Candidate looks like "20.19.2+dfsg-1+deb13u3"; we only want the 20.
     candidate="$(apt-cache policy nodejs 2>/dev/null | awk '/Candidate:/ { print $2 }' | sed -E 's/^[0-9]+://; s/[^0-9].*//')"
     case "$candidate" in '' | *[!0-9]*) candidate=0 ;; esac
@@ -203,6 +213,7 @@ else
     apt_install nodejs
     ok "installed node $(node -v) from NodeSource"
   fi
+  [ "$(node_major)" -ge "$NODE_MIN" ] || die "still no Node $NODE_MIN or newer; install it by hand and run me again"
 fi
 command -v npm >/dev/null || apt_install npm
 
@@ -211,12 +222,30 @@ command -v npm >/dev/null || apt_install npm
 say "GPIO (pinctrl)"
 if command -v pinctrl >/dev/null; then
   ok "pinctrl is here"
-elif command -v apt-cache >/dev/null && apt-cache show raspi-utils >/dev/null 2>&1; then
-  apt_install raspi-utils
-  ok "installed raspi-utils"
+elif command -v apt-cache >/dev/null && apt_update && apt-cache show raspi-utils-core >/dev/null 2>&1; then
+  # pinctrl lives in raspi-utils-core; raspi-utils would drag in python and dtc too
+  apt_install raspi-utils-core
+  ok "installed raspi-utils-core"
 else
-  warn "no pinctrl and no raspi-utils package; the e-paper display needs it"
+  warn "no pinctrl and no raspi-utils-core package; the e-paper display needs it"
   warn "the pager will still run with --display png"
+fi
+
+# --- SPI clock ---------------------------------------------------------------
+# The optional spi-device module lets the driver run SPI at 4 MHz like
+# Waveshare's own code. Without it we write to /dev/spidev0.0 at the kernel's
+# default clock, which is far too fast for the panel. It's a small native
+# module, so make sure there's a compiler for npm to build it with.
+
+say "build tools for spi-device"
+if command -v make >/dev/null && command -v g++ >/dev/null && command -v python3 >/dev/null; then
+  ok "compiler is here"
+elif command -v apt-get >/dev/null; then
+  apt_update
+  apt_install build-essential python3
+  ok "installed build-essential"
+else
+  warn "no compiler; spi-device won't build and the display may not refresh"
 fi
 
 # --- deskpager --------------------------------------------------------------
@@ -236,6 +265,11 @@ else
 fi
 DESKPAGER_BIN="$(command -v deskpager || true)"
 [ -n "$DESKPAGER_BIN" ] || die "deskpager isn't on PATH after installing; check: npm prefix -g"
+if [ -d "$(npm root -g)/eink-desk-pager/node_modules/spi-device" ] || [ -d "$(npm root -g)/spi-device" ]; then
+  ok "spi-device built, SPI runs at 4 MHz"
+else
+  warn "spi-device didn't build; install build-essential, reinstall, then run: deskpager doctor"
+fi
 ok "$("$DESKPAGER_BIN" --version) at $DESKPAGER_BIN"
 
 # --- config -----------------------------------------------------------------
@@ -280,7 +314,7 @@ fi
 if [ "$WITH_SERVICE" -eq 1 ] && command -v systemctl >/dev/null; then
   say "systemd service"
   unit_src=""
-  for f in "${REPO_DIR:+$REPO_DIR/scripts/deskpager.service}" "$(npm root -g)/$PKG/scripts/deskpager.service"; do
+  for f in "${REPO_DIR:+$REPO_DIR/scripts/deskpager.service}" "$(npm root -g)/eink-desk-pager/scripts/deskpager.service"; do
     if [ -n "$f" ] && [ -f "$f" ]; then
       unit_src="$f"
       break
@@ -292,10 +326,17 @@ if [ "$WITH_SERVICE" -eq 1 ] && command -v systemctl >/dev/null; then
   else
     curl -fsSL "$REPO_RAW/scripts/deskpager.service" -o "$unit"
   fi
+  # systemd refuses to start a unit that names a group that doesn't exist,
+  # and DietPi may not have spi or gpio.
+  groups=""
+  for group in spi gpio; do
+    if getent group "$group" >/dev/null; then groups="$groups $group"; fi
+  done
   # The unit ships with User=pager and /usr/local/bin; swap in the real ones.
   sed -i \
     -e "s|^User=.*|User=$TARGET_USER|" \
     -e "s|^Group=.*|Group=$TARGET_GROUP|" \
+    -e "s|^SupplementaryGroups=.*|SupplementaryGroups=${groups# }|" \
     -e "s|/usr/local/bin/deskpager|$DESKPAGER_BIN|" \
     "$unit"
   $SUDO install -m 644 "$unit" /etc/systemd/system/deskpager.service
@@ -312,7 +353,7 @@ fi
 
 # --- done -------------------------------------------------------------------
 
-HOST="$(hostname).local"
+HOST="$(uname -n).local"
 echo
 say "${GREEN}All set.${RESET}"
 echo
@@ -335,3 +376,5 @@ if [ "$NEEDS_REBOOT" -eq 1 ]; then
   echo
   echo "  ${YELLOW}SPI was just turned on, so reboot once:${RESET} sudo reboot"
 fi
+
+} </dev/null
