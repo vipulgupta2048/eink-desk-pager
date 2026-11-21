@@ -5,6 +5,10 @@ import { Bitmap } from './bitmap.js';
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
+// The screen is 250x122. Anything much bigger than a phone photo is either
+// a mistake or a decompression bomb, and a Pi Zero has 512 MB to lose.
+export const MAX_PIXELS = 2048 * 2048;
+
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -34,6 +38,7 @@ function chunk(type, data) {
 // stay crisp in READMEs and chat windows. `palette` lets the preview look
 // like real e-paper instead of pure black on pure white.
 export function encodePNG(bitmap, { scale = 1, palette } = {}) {
+  scale = Math.max(1, Math.floor(scale) || 1);
   const w = bitmap.width * scale;
   const h = bitmap.height * scale;
   const ink = palette?.ink ?? [0, 0, 0];
@@ -93,7 +98,9 @@ export function decodePNG(input) {
   const idat = [];
 
   while (pos < buf.length) {
+    if (pos + 12 > buf.length) throw new Error('truncated PNG');
     const len = buf.readUInt32BE(pos);
+    if (pos + 12 + len > buf.length) throw new Error('truncated PNG');
     const kind = buf.toString('ascii', pos + 4, pos + 8);
     const data = buf.subarray(pos + 8, pos + 8 + len);
     pos += 12 + len;
@@ -109,14 +116,23 @@ export function decodePNG(input) {
     else if (kind === 'IEND') break;
   }
 
+  if (!width || !height) throw new Error('PNG has no image header');
+  if (width * height > MAX_PIXELS) throw new Error(`PNG is ${width}x${height}, too big; send something near 250x122`);
   if (interlace) throw new Error('interlaced PNGs are not supported, save it without interlacing');
   if (depth === 16) throw new Error('16-bit PNGs are not supported, use 8-bit');
 
   const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[type];
   if (!channels) throw new Error(`unsupported PNG colour type ${type}`);
+  if (type === 3 && !palette) throw new Error('palette PNG without a PLTE chunk');
   const bpp = Math.max(1, (channels * depth) >> 3);
   const stride = Math.ceil((width * channels * depth) / 8);
-  const raw = inflateSync(Buffer.concat(idat));
+  // capped at the size the header promises, so a bomb fails fast
+  let raw;
+  try {
+    raw = inflateSync(Buffer.concat(idat), { maxOutputLength: (stride + 1) * height });
+  } catch (err) {
+    throw new Error(err.code === 'ERR_BUFFER_TOO_LARGE' ? 'PNG image data is bigger than its header says' : `corrupt PNG image data (${err.message})`);
+  }
   const pixels = Buffer.alloc(stride * height);
 
   for (let y = 0; y < height; y++) {

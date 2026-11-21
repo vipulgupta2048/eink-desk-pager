@@ -18,15 +18,26 @@ function send(res, status, body, type = 'application/json') {
   res.end(payload);
 }
 
+// Rejects with a 413 once the body passes MAX_BODY. The rest of the upload
+// is drained and thrown away rather than the socket destroyed, so the client
+// finishes sending and gets to read the error instead of a broken pipe.
+// Memory stays flat; the server's request timeout bounds how long it takes.
 function readBody(req) {
   return new Promise((resolve, reject) => {
+    const tooLarge = () => Object.assign(new Error(`request body too large (max ${MAX_BODY} bytes)`), { status: 413 });
+    if (Number(req.headers['content-length']) > MAX_BODY) {
+      req.resume();
+      reject(tooLarge());
+      return;
+    }
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
       if (size > MAX_BODY) {
-        reject(Object.assign(new Error('request body too large'), { status: 413 }));
-        req.destroy();
+        req.removeAllListeners('data');
+        req.resume();
+        reject(tooLarge());
         return;
       }
       chunks.push(c);
@@ -81,7 +92,12 @@ const PREVIEW_PAGE = (rawToken) => {
 
 export function startHttp(pager, { host = '0.0.0.0', port = 8080, token = null } = {}) {
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://pager');
+    let url;
+    try {
+      url = new URL(req.url, 'http://pager');
+    } catch {
+      return send(res, 400, { ok: false, error: 'bad request URL' });
+    }
     const route = `${req.method} ${url.pathname.replace(/\/+$/, '') || '/'}`;
 
     if (!authorised(req, url, token)) return send(res, 401, { ok: false, error: 'missing or wrong token' });
@@ -120,16 +136,26 @@ export function startHttp(pager, { host = '0.0.0.0', port = 8080, token = null }
         return send(res, allBad ? 400 : 202, { ok: !allBad, results });
       }
 
-      if (route === 'DELETE /packets') {
-        const removed = pager.queue.clear();
+      // Checked before the clear-all route below, which `/packets/` would
+      // otherwise reach once the trailing slash is trimmed.
+      if (req.method === 'DELETE' && url.pathname.startsWith('/packets/')) {
+        let id;
+        try {
+          id = decodeURIComponent(url.pathname.slice('/packets/'.length));
+        } catch {
+          return send(res, 400, { ok: false, error: 'bad packet id in the URL' });
+        }
+        if (!id) return send(res, 400, { ok: false, error: 'no packet id, use DELETE /packets to clear the queue' });
+        const removed = pager.queue.remove(id);
+        if (!removed) return send(res, 404, { ok: false, removed, error: `nothing queued with id or replace_key "${id}"` });
         pager.scheduleRefresh();
         return send(res, 200, { ok: true, removed });
       }
 
-      if (req.method === 'DELETE' && url.pathname.startsWith('/packets/')) {
-        const removed = pager.queue.remove(decodeURIComponent(url.pathname.slice('/packets/'.length)));
+      if (route === 'DELETE /packets') {
+        const removed = pager.queue.clear();
         pager.scheduleRefresh();
-        return send(res, removed ? 200 : 404, { ok: removed > 0, removed });
+        return send(res, 200, { ok: true, removed });
       }
 
       if (route === 'POST /next') return send(res, 200, { ok: true, showing: (await pager.next())?.id ?? null });

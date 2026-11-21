@@ -87,13 +87,30 @@ describe('waveshare 2.13" V4 driver', () => {
     assert.ok(buf.every((b) => b === 0xff));
   });
 
-  test('close() sleeps and closes spi', async () => {
+  test('close() sleeps, cuts power like Waveshare\'s module_exit, then closes spi', async () => {
     const hw = fakeHardware();
-    const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi });
+    const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi, powerOffDelayMs: 0 });
     await d.init();
+    hw.log.length = 0;
     await d.close();
+    assert.deepEqual(hw.commands(), [0x10]);
+    const after = hw.log.slice(hw.log.findIndex((e) => e.op === 'spi' && e.bytes[0] === 0x01) + 1);
+    assert.deepEqual(after, [
+      { op: 'output', pin: PINS.rst, value: 0 },
+      { op: 'output', pin: PINS.dc, value: 0 },
+      { op: 'output', pin: PINS.pwr, value: 0 },
+      { op: 'close' },
+    ]);
+  });
+
+  test('close() without a pwr pin leaves the pins alone', async () => {
+    const hw = fakeHardware();
+    const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi, pins: { ...PINS, pwr: null }, powerOffDelayMs: 0 });
+    await d.init();
+    hw.log.length = 0;
+    await d.close();
+    assert.ok(!hw.log.some((e) => e.op === 'output' && e.value === 0 && e.pin !== PINS.dc));
     assert.equal(hw.log.at(-1).op, 'close');
-    assert.ok(hw.commands().includes(0x10));
   });
 
   test('busy timeout throws a helpful error', async () => {

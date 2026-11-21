@@ -10,7 +10,7 @@ export function createMqttTransport({ url = 'mqtt://localhost:1883', topic = 'de
       try {
         mqtt = await import('mqtt');
       } catch {
-        throw new Error('mqtt transport needs the "mqtt" package: npm install -g mqtt (or in the deskpager folder)');
+        throw new Error('mqtt transport needs the "mqtt" package: npm install -g mqtt if deskpager is installed globally, or npm install mqtt in the deskpager folder');
       }
       client = (mqtt.default ?? mqtt).connect(url, { username, password });
       client.on('connect', () => {

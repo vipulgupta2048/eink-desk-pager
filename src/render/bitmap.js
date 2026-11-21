@@ -152,27 +152,6 @@ export class Bitmap {
     return b;
   }
 
-  // Pack into bytes, MSB first, one row at a time. `rowBytes` lets the
-  // driver pad rows (the 2.13" panel is 122 wide -> 16 bytes per row).
-  pack({ rotate = false, inkBit = 0 } = {}) {
-    const w = rotate ? this.height : this.width;
-    const h = rotate ? this.width : this.height;
-    const rowBytes = Math.ceil(w / 8);
-    const out = new Uint8Array(rowBytes * h).fill(inkBit ? 0x00 : 0xff);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        // rotate 90deg clockwise when the panel is mounted in landscape
-        const on = rotate ? this.get(y, this.height - 1 - x) : this.get(x, y);
-        if (!on) continue;
-        const i = y * rowBytes + (x >> 3);
-        const bit = 0x80 >> (x & 7);
-        if (inkBit) out[i] |= bit;
-        else out[i] &= ~bit;
-      }
-    }
-    return out;
-  }
-
   // Text art: '#' is ink, anything else is paper. Handy in tests and for
   // agents who want to "see" the screen without opening a PNG.
   toText({ on = '#', off = '.' } = {}) {

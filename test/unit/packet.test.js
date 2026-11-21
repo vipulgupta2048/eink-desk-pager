@@ -173,3 +173,10 @@ describe('parseMany', () => {
     assert.deepEqual(parseMany(Buffer.from('{"title":"a"}')), [{ title: 'a' }]);
   });
 });
+
+describe('validate: ttl', () => {
+  test('a ttl that is not a number of seconds is rejected (e.g. --ttl abc)', () => {
+    assert.ok(validate({ title: 'x', ttl: Number('abc') }).some((p) => /"ttl"/.test(p)));
+    assert.deepEqual(validate({ title: 'x', ttl: 0 }), []);
+  });
+});

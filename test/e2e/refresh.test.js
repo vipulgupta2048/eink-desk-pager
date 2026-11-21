@@ -143,7 +143,7 @@ describe('display refresh rules', () => {
     assert.ok(ctx.display.frames.at(-1).equals(expected));
   });
 
-  // BUG: Pager.refresh() assigns a new deferred timer to this.renderTimer
+  // Regression: Pager.refresh() used to assign a new deferred timer to this.renderTimer
   // without clearing the previous one. Two throttled refreshes (e.g. the
   // 15s tick and a debounced packet) leave an orphan timer that stop()
   // can't clear, so the display is drawn to after stop()/sleep().
@@ -156,5 +156,52 @@ describe('display refresh rules', () => {
     await ctx.stop();
     await sleep(500);
     assert.equal(ctx.display.shown, shownAtStop);
+  });
+});
+
+describe('pager controls and shutdown', () => {
+  test('ack dismisses what is on the glass, even after the rotation moved on', async (t) => {
+    let clock = Date.parse('2026-05-05T10:00:00Z');
+    const ctx = await startPager({ http: false, recorder: true, now: () => new Date(clock), config: { rotateSeconds: 60 } });
+    t.after(() => ctx.stop());
+    await ctx.pager.receive({ id: 'one', title: 'one', created_at: '2026-05-05T09:59:00Z' });
+    await ctx.pager.receive({ id: 'two', title: 'two', created_at: '2026-05-05T09:58:00Z' });
+    await ctx.pager.refresh();
+    const showing = ctx.pager.lastPacket.id;
+    clock += 61_000; // the queue would now pick the other one
+    const gone = await ctx.pager.ack();
+    assert.equal(gone.id, showing);
+    assert.deepEqual(ctx.pager.queue.items.map((p) => p.id), [showing === 'one' ? 'two' : 'one']);
+  });
+
+  test('next() reports the packet it moved to even when the refresh is held back', async (t) => {
+    const ctx = await startPager({ http: false, recorder: true, config: { minRefreshSeconds: 60 } });
+    t.after(() => ctx.stop());
+    await ctx.pager.receive({ id: 'a', title: 'A' });
+    await ctx.pager.receive({ id: 'b', title: 'B' });
+    const first = ctx.pager.queue.current();
+    const moved = await ctx.pager.next();
+    assert.notEqual(moved.id, first.id);
+    assert.equal(moved.id, ctx.pager.queue.current().id);
+  });
+
+  test('stop() closes the display, even after a failed refresh', async () => {
+    const ctx = await startPager({ http: false, recorder: true });
+    const calls = [];
+    ctx.pager.display.show = async () => { throw new Error('panel unplugged'); };
+    ctx.pager.display.close = async () => { calls.push('close'); };
+    ctx.pager.display.sleep = async () => { calls.push('sleep'); };
+    await assert.rejects(ctx.pager.refresh({ force: true }), /panel unplugged/);
+    await ctx.stop();
+    assert.deepEqual(calls, ['close']);
+  });
+
+  test('stop() falls back to sleep() for displays without close()', async () => {
+    const ctx = await startPager({ http: false, recorder: true });
+    const calls = [];
+    delete ctx.pager.display.close;
+    ctx.pager.display.sleep = async () => { calls.push('sleep'); };
+    await ctx.stop();
+    assert.deepEqual(calls, ['sleep']);
   });
 });

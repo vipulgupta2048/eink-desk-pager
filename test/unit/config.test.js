@@ -121,7 +121,7 @@ describe('loadConfig', () => {
     assert.equal(cfg.transports.ntfy.enabled, true, 'both survive');
   });
 
-  // BUG: merge() only copies the branches it recurses into, so a config
+  // Regression: merge() used to copy only the branches it recurses into, so a config
   // loaded with no file/env/overrides for a section shares that nested
   // object with DEFAULTS. Mutating cfg.display (or transports.*) then
   // silently changes DEFAULTS for every later loadConfig() in the process.

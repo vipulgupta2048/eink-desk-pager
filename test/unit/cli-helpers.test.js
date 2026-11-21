@@ -5,7 +5,9 @@ import { writeFileSync } from 'node:fs';
 import { parseData, packetsFromArgs } from '../../src/cli/index.js';
 import { encodePNG } from '../../src/render/png.js';
 import { Bitmap } from '../../src/render/bitmap.js';
-import { tmpDir } from '../helpers/index.js';
+import { client, failureReason } from '../../src/cli/client.js';
+import { doctor } from '../../src/cli/doctor.js';
+import { tmpDir, freePort } from '../helpers/index.js';
 
 describe('parseData', () => {
   test('empty', () => {
@@ -45,14 +47,14 @@ describe('parseData', () => {
     assert.throws(() => parseData(['{bad json']), SyntaxError);
   });
 
-  // BUG: coerce() turns any string Number() accepts into a number, and
-  // Number(' ') === 0, so `--data sep=' '` arrives as 0.
+  // Regression: coerce() used to turn any string Number() accepts into a
+  // number, and Number(' ') === 0, so `--data sep=' '` arrived as 0.
   test('a whitespace value stays a string', () => {
     assert.deepEqual(parseData(['sep= ']), { sep: ' ' });
   });
 
-  // BUG: `a.b=1` walks keys with plain property access, so a key of
-  // "__proto__" walks into Object.prototype and pollutes every object in
+  // Regression: `a.b=1` used to walk keys with plain property access, so a
+  // key of "__proto__" walked into Object.prototype and polluted every object in
   // the CLI process.
   test('__proto__ keys do not pollute Object.prototype', () => {
     try {
@@ -121,5 +123,30 @@ describe('packetsFromArgs', () => {
 
   test('missing file is an error', () => {
     assert.throws(() => packetsFromArgs({ file: path.join(tmp.dir, 'nope.json') }, []), /ENOENT/);
+  });
+});
+
+describe('client failureReason', () => {
+  test('digs the socket error code out of undici\'s wrapper', () => {
+    assert.equal(failureReason(Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('x'), { code: 'ENOTFOUND' }) })), 'ENOTFOUND');
+    const agg = new AggregateError([Object.assign(new Error('a'), { code: 'ECONNREFUSED' })]);
+    assert.equal(failureReason(new TypeError('fetch failed', { cause: agg })), 'ECONNREFUSED');
+    assert.equal(failureReason(new TypeError('fetch failed', { cause: new Error('bad port') })), 'bad port');
+    assert.equal(failureReason(Object.assign(new Error('aborted'), { name: 'TimeoutError' })), 'timed out after 10s');
+  });
+
+  test('a real refused connection names ECONNREFUSED, not "fetch failed"', async () => {
+    const port = await freePort();
+    await assert.rejects(client({ url: `http://127.0.0.1:${port}` }).status(), /ECONNREFUSED/);
+  });
+});
+
+describe('doctor', () => {
+  test('flags a missing spi-device for the waveshare display, with a fix', async () => {
+    const checks = await doctor({ display: { type: 'waveshare-2in13-v4' }, port: 8080, configFile: '/nonexistent' });
+    const spi = checks.find((c) => c.name.startsWith('spi-device'));
+    assert.equal(spi.ok, false);
+    assert.match(spi.hint, /125 MHz/);
+    assert.match(checks.find((c) => c.name.startsWith('pinctrl')).hint ?? '', /raspi-utils-core|^$/);
   });
 });

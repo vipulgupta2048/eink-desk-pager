@@ -197,7 +197,10 @@ export class FontBook {
     return cx - x;
   }
 
-  // Greedy word wrap. Words longer than the line get chopped.
+  // Greedy word wrap. Words longer than the line get chopped, by code point
+  // so an emoji is never split in half. Pieces grow from the front, so the
+  // cost depends on the line width, not on the length of the word (a 2000
+  // character word used to take seconds).
   wrap(text, maxWidth, faceSpec) {
     const out = [];
     for (const paragraph of String(text).split('\n')) {
@@ -209,13 +212,16 @@ export class FontBook {
           continue;
         }
         if (line) out.push(line);
-        line = word;
-        while (this.measure(line, faceSpec).width > maxWidth && line.length > 1) {
-          let cut = line.length - 1;
-          while (cut > 1 && this.measure(line.slice(0, cut), faceSpec).width > maxWidth) cut--;
-          out.push(line.slice(0, cut));
-          line = line.slice(cut);
+        const chars = Array.from(word);
+        let start = 0;
+        for (;;) {
+          let end = start + 1;
+          while (end < chars.length && this.measure(chars.slice(start, end + 1).join(''), faceSpec).width <= maxWidth) end++;
+          if (end === chars.length) break;
+          out.push(chars.slice(start, end).join(''));
+          start = end;
         }
+        line = chars.slice(start).join('');
       }
       out.push(line);
     }

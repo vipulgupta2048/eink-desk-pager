@@ -1,9 +1,8 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { Renderer } from './render/layout.js';
 import { parseBDF } from './render/font.js';
-import { readFileSync } from 'node:fs';
 import { builtinDisplays } from './displays/index.js';
 import { createNtfyTransport } from './transports/ntfy.js';
 import { createMqttTransport } from './transports/mqtt.js';
@@ -95,6 +94,22 @@ function dropIns(pluginDir) {
     .map((f) => f.replace(/\.js$/, ''));
 }
 
+// Drop-in files from the config folder: one layout per *.json, one sprite
+// per *.txt, named after the file. A broken file is logged and skipped so it
+// can't take the pager down.
+function loadDropInFiles(dir, ext, add, log) {
+  if (!dir || !existsSync(dir)) return;
+  for (const file of readdirSync(dir).sort()) {
+    if (!file.endsWith(ext)) continue;
+    const full = path.join(dir, file);
+    try {
+      add(path.basename(file, ext), readFileSync(full, 'utf8'));
+    } catch (err) {
+      log(`could not load ${full}: ${err.message}`);
+    }
+  }
+}
+
 export async function loadPlugins(registry, config, { send = async () => { throw new Error('send() is only available on the pager'); } } = {}) {
   const wanted = [...new Set([...(config.plugins ?? []), ...dropIns(config.pluginDir)])];
   for (const name of wanted) {
@@ -110,5 +125,13 @@ export async function loadPlugins(registry, config, { send = async () => { throw
       registry.log(`plugin "${name}" failed to load: ${err.message}`);
     }
   }
+  // after the plugins, so your own files win over theirs and the built-ins
+  const { renderer } = registry;
+  loadDropInFiles(config.spriteDir, '.txt', (name, text) => renderer.sprites.register(name, text), registry.log);
+  loadDropInFiles(config.layoutDir, '.json', (name, text) => {
+    const layout = JSON.parse(text);
+    layout.name ??= name;
+    renderer.layouts.register(layout);
+  }, registry.log);
   return registry;
 }

@@ -172,6 +172,8 @@ other options
   --frame               preview: put the screen inside a little device mockup
 `;
 
+const BUILTIN_COMMANDS = new Set(['start', 'doctor', 'send', 'preview', 'examples', 'layouts', 'schema', 'status', 'queue', 'next', 'ack', 'rm', 'clear', 'screen']);
+
 export async function main(argv = process.argv.slice(2)) {
   const [command = 'help', ...rest] = argv;
   const overrides = {};
@@ -185,6 +187,10 @@ export async function main(argv = process.argv.slice(2)) {
     if (values.token) config.token = values.token;
     return client(config);
   };
+
+  // `deskpager <command> --help` prints the usage instead of running the
+  // command. Plugin commands get their arguments untouched.
+  if (BUILTIN_COMMANDS.has(command) && (rest.includes('--help') || rest.includes('-h'))) return out({}, HELP.trimEnd());
 
   switch (command) {
     case 'help':
@@ -200,7 +206,7 @@ export async function main(argv = process.argv.slice(2)) {
     case 'version':
     case '--version':
     case '-v':
-      return out({}, pkg.version);
+      return out({ json: rest.includes('--json') }, pkg.version, { ok: true, version: pkg.version });
 
     case 'start': {
       const { values } = parse({ display: { type: 'string' }, port: { type: 'string' }, host: { type: 'string' }, 'screen-dir': { type: 'string' } }, false);
@@ -221,7 +227,6 @@ export async function main(argv = process.argv.slice(2)) {
 
     case 'send': {
       const { values, positionals } = parse({ ...PACKET_FLAGS, via: { type: 'string' } });
-      if (values.help) return out(values, HELP);
       const packets = packetsFromArgs(values, positionals);
       for (const p of packets) {
         const problems = validate(p);
@@ -318,7 +323,8 @@ export async function main(argv = process.argv.slice(2)) {
           writeFileSync(values.out, await c.screenPng());
           return out(values, `wrote ${values.out}`, { ok: true, file: path.resolve(values.out) });
         }
-        return out(values, await c.screenText(), { ok: true, text: await c.screenText() });
+        const text = await c.screenText();
+        return out(values, text, { ok: true, text });
       }
       return;
     }

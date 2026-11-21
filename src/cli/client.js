@@ -1,3 +1,13 @@
+// Why a request never got a response, as short as possible: the socket
+// error code when there is one (ECONNREFUSED, ENOTFOUND, ...), else undici's
+// own message. A refused "localhost" fails on both addresses at once, which
+// arrives as an AggregateError with the codes inside.
+export function failureReason(err) {
+  if (err?.name === 'TimeoutError') return 'timed out after 10s';
+  const cause = err?.cause;
+  return cause?.code ?? cause?.errors?.[0]?.code ?? cause?.cause?.code ?? cause?.message ?? err?.message;
+}
+
 // Talks to a pager over HTTP. Used by the CLI and by plugins that run on
 // your laptop (like the MCP server).
 export function client({ url = 'http://pager.local:8080', token = null } = {}) {
@@ -14,7 +24,7 @@ export function client({ url = 'http://pager.local:8080', token = null } = {}) {
         signal: AbortSignal.timeout(10_000),
       });
     } catch (err) {
-      throw new Error(`could not reach the pager at ${base} (${err.cause?.code ?? err.message}). Is it on, and is --to / DESKPAGER_URL right?`);
+      throw new Error(`could not reach the pager at ${base} (${failureReason(err)}). Is it on, and is --to / DESKPAGER_URL right?`);
     }
     if (accept === 'buffer') {
       if (!res.ok) throw new Error(`pager said HTTP ${res.status}`);

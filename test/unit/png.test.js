@@ -122,3 +122,52 @@ describe('grayToBitmap', () => {
     assert.ok(left > right);
   });
 });
+
+describe('decodePNG of hostile or broken files', () => {
+  const ihdr = (w, h, depth = 8, type = 0) => {
+    const b = Buffer.alloc(13);
+    b.writeUInt32BE(w, 0);
+    b.writeUInt32BE(h, 4);
+    b[8] = depth;
+    b[9] = type;
+    return b;
+  };
+  // swap the IHDR of a real file for one that says something else
+  const withHeader = (png, header) => {
+    const out = Buffer.from(png);
+    header.copy(out, 16);
+    return out;
+  };
+
+  test('a truncated file is reported as truncated, not a RangeError', () => {
+    const png = makePNG([[[0], [255]]], { colorType: 0 });
+    assert.throws(() => decodePNG(png.subarray(0, png.length - 20)), /truncated PNG/);
+  });
+
+  test('huge declared dimensions are refused before anything is allocated', () => {
+    const png = makePNG([[[0]]], { colorType: 0 });
+    assert.throws(() => decodePNG(withHeader(png, ihdr(50_000, 50_000))), /too big/);
+  });
+
+  test('image data bigger than the header says is refused (decompression bomb)', () => {
+    // 1000x1000 of pixel data claiming to be 2x2
+    const big = makePNG(Array.from({ length: 1000 }, () => Array.from({ length: 1000 }, () => [255])), { colorType: 0 });
+    assert.throws(() => decodePNG(withHeader(big, ihdr(2, 2))), /bigger than its header says/);
+  });
+
+  test('a palette image without PLTE is a clear error', () => {
+    const png = makePNG([[[0]]], { colorType: 0 });
+    assert.throws(() => decodePNG(withHeader(png, ihdr(1, 1, 8, 3))), /without a PLTE chunk/);
+  });
+});
+
+describe('encodePNG scale', () => {
+  test('a fractional scale is floored so the header matches the data', () => {
+    const b = new Bitmap(10, 7);
+    b.set(9, 6);
+    const back = decodePNG(encodePNG(b, { scale: 2.6 }));
+    assert.equal(back.width, 20);
+    assert.equal(back.height, 14);
+    assert.ok(encodePNG(b, { scale: 0.3 }).equals(encodePNG(b)));
+  });
+});

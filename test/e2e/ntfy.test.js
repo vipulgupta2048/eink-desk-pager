@@ -109,7 +109,7 @@ describe('ntfy transport', () => {
     assert.equal(ctx.pager.lastPacket.id, 'quote', 'screen unaffected');
   });
 
-  // BUG: createNtfyTransport's loop sleeps `retryMs` with a plain
+  // Regression: createNtfyTransport's loop used to sleep `retryMs` with a plain
   // setTimeout that stop() can't interrupt, and stop() awaits the loop. With
   // the default retryMs (5s) and an unreachable server, SIGTERM takes up to
   // 5s; a stalled stream (fetch hanging before headers) is aborted fine.

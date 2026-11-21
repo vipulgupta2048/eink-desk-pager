@@ -158,3 +158,26 @@ describe('FontBook', () => {
     assert.equal(d.measure('il', 'mono').width, d.measure('MW', 'mono').width);
   });
 });
+
+describe('FontBook.wrap with long words', () => {
+  const book = defaultFontBook();
+
+  test('a very long word wraps quickly (cost follows line width, not word length)', () => {
+    const t = Date.now();
+    const lines = book.wrap('a'.repeat(5000), 200, 'body');
+    assert.ok(Date.now() - t < 1000, `took ${Date.now() - t}ms`);
+    assert.equal(lines.join(''), 'a'.repeat(5000));
+    assert.ok(lines.every((l) => book.measure(l, 'body').width <= 200));
+  });
+
+  test('chopping never splits a surrogate pair', () => {
+    const lines = book.wrap('😀'.repeat(40), 30, 'body');
+    assert.ok(lines.length > 1);
+    for (const l of lines) assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(l), JSON.stringify(l));
+  });
+
+  test('a word that fits after a break stays whole', () => {
+    const w = book.measure('there', 'body').width;
+    assert.deepEqual(book.wrap('hi there', w, 'body'), ['hi', 'there']);
+  });
+});

@@ -162,14 +162,22 @@ function drawText(bmp, el, ctx, ox, oy) {
     if (!tooTall && !tooWide && !tooMany) break;
   }
 
+  // keep as much of a line as fits with an ellipsis, by code point
+  const ellipsize = (line) => {
+    const chars = Array.from(line);
+    let keep = 0;
+    while (keep < chars.length && this.fonts.measure(`${chars.slice(0, keep + 1).join('')}…`, face).width <= w) keep++;
+    return `${chars.slice(0, keep).join('').trimEnd()}…`;
+  };
+
   const lh = this.fonts.lineHeight(face) + (el.gap ?? 0);
   const maxLines = Math.max(1, Math.min(el.maxLines ?? Infinity, Math.floor((h + (el.gap ?? 0)) / lh)));
   if (lines.length > maxLines) {
     lines = lines.slice(0, maxLines);
-    let last = lines[maxLines - 1];
-    while (last.length && this.fonts.measure(`${last}…`, face).width > w) last = last.slice(0, -1);
-    lines[maxLines - 1] = `${last.trimEnd()}…`;
+    lines[maxLines - 1] = ellipsize(lines[maxLines - 1]);
   }
+  // an unwrapped line that is still too wide gets cut the same way
+  if (!wrap) lines = lines.map((l) => (this.fonts.measure(l, face).width > w ? ellipsize(l) : l));
 
   const blockH = lines.length * lh - (el.gap ?? 0);
   let ty = y;

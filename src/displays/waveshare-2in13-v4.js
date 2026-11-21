@@ -33,12 +33,19 @@ export function pinctrlGpio({ bin = 'pinctrl' } = {}) {
   };
 }
 
-// SPI. Prefer the `spi-device` package if it's installed (lets us set the
-// clock), otherwise write straight to /dev/spidev0.0, which works because
-// we never need to read anything back from the panel.
-export async function openSpi({ bus = 0, device = 0, speedHz = 4_000_000 } = {}) {
+// SPI. Prefer the `spi-device` package if it's installed, because it lets
+// us set the clock to the 4 MHz Waveshare uses. Without it we write straight
+// to /dev/spidev0.0 (we never read anything back), but then the clock is the
+// kernel default from the device tree, 125 MHz on a Pi, far above what the
+// panel's controller is rated for. `deskpager doctor` warns about this.
+export async function openSpi({ bus = 0, device = 0, speedHz = 4_000_000, log = () => {} } = {}) {
+  let spi = null;
   try {
-    const spi = (await import('spi-device')).default;
+    spi = (await import('spi-device')).default;
+  } catch {
+    // not installed, fall back to the device file below
+  }
+  if (spi) {
     const dev = await new Promise((resolve, reject) => {
       const d = spi.open(bus, device, { mode: spi.MODE0, maxSpeedHz: speedHz }, (err) => (err ? reject(err) : resolve(d)));
     });
@@ -55,21 +62,22 @@ export async function openSpi({ bus = 0, device = 0, speedHz = 4_000_000 } = {})
         await new Promise((resolve) => dev.close(() => resolve()));
       },
     };
-  } catch {
-    const fd = openSync(`/dev/spidev${bus}.${device}`, 'w');
-    return {
-      async write(bytes) {
-        for (let i = 0; i < bytes.length; i += 4096) writeSync(fd, bytes.subarray(i, i + 4096));
-      },
-      async close() {
-        closeSync(fd);
-      },
-    };
   }
+  log(`waveshare: spi-device is not installed, writing to /dev/spidev${bus}.${device} at the kernel's default clock`);
+  const fd = openSync(`/dev/spidev${bus}.${device}`, 'w');
+  return {
+    async write(bytes) {
+      for (let i = 0; i < bytes.length; i += 4096) writeSync(fd, bytes.subarray(i, i + 4096));
+    },
+    async close() {
+      closeSync(fd);
+    },
+  };
 }
 
-export function createWaveshareDisplay({ gpio, spi, pins = PINS, rotate = false, busyTimeoutMs = 10_000, log = () => {} } = {}) {
+export function createWaveshareDisplay({ gpio, spi, pins = PINS, rotate = false, busyTimeoutMs = 10_000, powerOffDelayMs = 2000, log = () => {} } = {}) {
   let ready = false;
+  const hasPwr = pins.pwr !== undefined && pins.pwr !== null;
 
   async function command(byte) {
     await gpio.output(pins.dc, 0);
@@ -99,7 +107,7 @@ export function createWaveshareDisplay({ gpio, spi, pins = PINS, rotate = false,
   }
 
   async function init() {
-    if (pins.pwr !== undefined && pins.pwr !== null) await gpio.output(pins.pwr, 1);
+    if (hasPwr) await gpio.output(pins.pwr, 1);
     await gpio.input(pins.busy);
     await reset();
     await waitIdle();
@@ -180,8 +188,17 @@ export function createWaveshareDisplay({ gpio, spi, pins = PINS, rotate = false,
       await data(0x01);
       ready = false;
     },
+    // Shutting down: sleep, then cut the panel's power like Waveshare's
+    // module_exit() does (it waits 2s after the sleep command first).
     async close() {
+      const wasAwake = ready;
       await this.sleep();
+      if (hasPwr) {
+        if (wasAwake) await wait(powerOffDelayMs);
+        await gpio.output(pins.rst, 0);
+        await gpio.output(pins.dc, 0);
+        await gpio.output(pins.pwr, 0);
+      }
       await spi.close?.();
     },
   };
@@ -189,6 +206,6 @@ export function createWaveshareDisplay({ gpio, spi, pins = PINS, rotate = false,
 
 export async function openWaveshareDisplay(options = {}) {
   const gpio = options.gpio ?? pinctrlGpio();
-  const spi = options.spi ?? (await openSpi(options.spiOptions));
+  const spi = options.spi ?? (await openSpi({ ...options.spiOptions, log: options.log }));
   return createWaveshareDisplay({ ...options, gpio, spi });
 }

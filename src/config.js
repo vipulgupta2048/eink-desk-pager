@@ -43,6 +43,9 @@ export const DEFAULTS = {
 
   plugins: ['countdown', 'focus', 'mcp-notify'],
   pluginDir: path.join(CONFIG_DIR, 'plugins'),
+  // drop-in *.json layouts and *.txt sprites, loaded after the built-in ones
+  layoutDir: path.join(CONFIG_DIR, 'layouts'),
+  spriteDir: path.join(CONFIG_DIR, 'sprites'),
   queueFile: path.join(STATE_DIR, 'queue.json'),
 };
 

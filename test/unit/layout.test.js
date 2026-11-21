@@ -332,8 +332,8 @@ describe('Renderer: elements', () => {
     assert.equal(seen.title, 't');
   });
 
-  // BUG: Renderer.context() sets `now: now.toISOString()` and then spreads
-  // `...extra` on top, so when a caller passes { now: Date } (the Pager
+  // Regression: Renderer.context() used to set `now: now.toISOString()` and
+  // then spread `...extra` on top, so when a caller passes { now: Date } (the Pager
   // always does) ctx.now is a Date, and "{{now}}" renders as
   // "Tue May 05 2026 ..." instead of an ISO string.
   test('ctx.now is an ISO string even when extra.now is a Date', () => {
@@ -343,5 +343,30 @@ describe('Renderer: elements', () => {
     one(r2, 'spy', [{ type: 'spy' }]);
     r2.render({ layout: 'spy' }, { now: NOW });
     assert.equal(seen.now, NOW.toISOString());
+  });
+});
+
+describe('Renderer: text that does not fit', () => {
+  test('wrap:false ellipsizes a line wider than its box instead of overflowing', () => {
+    const r = new Renderer({ layouts: new LayoutBook(), sprites: new SpriteBook() });
+    one(r, 'nowrap', [{ type: 'text', x: 0, y: 0, w: 60, h: 20, text: 'a rather long unwrapped headline', font: 'body', wrap: false }]);
+    const bmp = r.render({ layout: 'nowrap' });
+    // nothing drawn right of the box
+    for (let y = 0; y < SCREEN.height; y++) for (let x = 60; x < SCREEN.width; x++) assert.equal(bmp.get(x, y), 0, `(${x},${y})`);
+    // and it is the ellipsized text, not just clipped
+    const expected = new Bitmap(SCREEN.width, SCREEN.height);
+    const fonts = r.fonts;
+    let keep = 'a rather long unwrapped headline';
+    while (fonts.measure(`${keep}…`, 'body').width > 60) keep = keep.slice(0, -1);
+    fonts.draw(expected, `${keep.trimEnd()}…`, 0, 0, 'body', 1);
+    assert.ok(bmp.equals(expected));
+  });
+
+  test('a line that fits with wrap:false is left alone', () => {
+    const r = new Renderer({ layouts: new LayoutBook(), sprites: new SpriteBook() });
+    one(r, 'fits', [{ type: 'text', x: 0, y: 0, w: 200, h: 20, text: 'short', font: 'body', wrap: false }]);
+    const expected = new Bitmap(SCREEN.width, SCREEN.height);
+    r.fonts.draw(expected, 'short', 0, 0, 'body', 1);
+    assert.ok(r.render({ layout: 'fits' }).equals(expected));
   });
 });

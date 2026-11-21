@@ -26,7 +26,12 @@ describe('deskpager CLI', () => {
     tmp = await tmpDir();
     const configFile = path.join(tmp.dir, 'config.json');
     // no plugins, so the CLI only knows the core layouts
-    writeFileSync(configFile, JSON.stringify({ plugins: [], pluginDir: path.join(tmp.dir, 'plugins') }));
+    writeFileSync(configFile, JSON.stringify({
+      plugins: [],
+      pluginDir: path.join(tmp.dir, 'plugins'),
+      layoutDir: path.join(tmp.dir, 'layouts'),
+      spriteDir: path.join(tmp.dir, 'sprites'),
+    }));
     env = { DESKPAGER_CONFIG: configFile, DESKPAGER_STATE_DIR: path.join(tmp.dir, 'state') };
     to = ['--to', ctx.base];
   });
@@ -47,6 +52,32 @@ describe('deskpager CLI', () => {
   test('version', async () => {
     const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
     assert.equal((await cli(['--version'])).stdout.trim(), pkg.version);
+  });
+
+  test('version --json is JSON', async () => {
+    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+    assert.deepEqual((await json(['version'])).json, { ok: true, version: pkg.version });
+  });
+
+  test('<command> --help prints usage instead of running the command', async () => {
+    for (const args of [['preview', '--help'], ['send', '-h'], ['start', '--help']]) {
+      const r = await cli(args, { timeout: 5000 });
+      assert.equal(r.code, 0, args.join(' '));
+      assert.match(r.stdout, /usage: deskpager <command>/);
+    }
+  });
+
+  test('a drop-in layout and sprite from the config folder work in preview', async () => {
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(path.join(tmp.dir, 'layouts'), { recursive: true });
+    mkdirSync(path.join(tmp.dir, 'sprites'), { recursive: true });
+    writeFileSync(path.join(tmp.dir, 'sprites', 'dot.txt'), '#\n');
+    writeFileSync(path.join(tmp.dir, 'layouts', 'hello.json'), JSON.stringify({ elements: [{ type: 'sprite', name: 'dot', x: 3, y: 4 }] }));
+    const r = await json(['preview', '-l', 'hello', '--text']);
+    assert.equal(r.json.layout, 'hello');
+    const rows = r.json.text.split('\n');
+    assert.equal(rows[4][3], '#');
+    assert.equal(rows.join('').split('#').length - 1, 1);
   });
 
   test('unknown command exits 1 with a hint', async () => {
@@ -253,7 +284,12 @@ describe('deskpager CLI with a token', () => {
     ctx = await startPager({ config: { token: 'tok' } });
     tmp = await tmpDir();
     const configFile = path.join(tmp.dir, 'config.json');
-    writeFileSync(configFile, JSON.stringify({ plugins: [], pluginDir: path.join(tmp.dir, 'plugins') }));
+    writeFileSync(configFile, JSON.stringify({
+      plugins: [],
+      pluginDir: path.join(tmp.dir, 'plugins'),
+      layoutDir: path.join(tmp.dir, 'layouts'),
+      spriteDir: path.join(tmp.dir, 'sprites'),
+    }));
     env = { DESKPAGER_CONFIG: configFile };
   });
   after(async () => {

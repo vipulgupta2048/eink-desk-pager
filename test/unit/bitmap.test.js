@@ -134,26 +134,6 @@ describe('Bitmap', () => {
     assert.equal(art(l), '##\n..');
   });
 
-  test('pack() row-major, MSB first, 1 = paper by default', () => {
-    const b = new Bitmap(10, 2);
-    b.set(0, 0);
-    b.set(9, 1);
-    const p = b.pack();
-    assert.equal(p.length, 4); // 2 bytes per row
-    assert.deepEqual([...p], [0x7f, 0xff, 0xff, 0xbf]);
-    const inked = b.pack({ inkBit: 1 });
-    assert.deepEqual([...inked], [0x80, 0x00, 0x00, 0x40]);
-  });
-
-  test('pack({rotate}) turns landscape into portrait', () => {
-    const b = new Bitmap(3, 2);
-    b.set(0, 0);
-    const p = b.pack({ rotate: true, inkBit: 1 });
-    // portrait is 2 wide (1 byte/row) x 3 tall
-    assert.equal(p.length, 3);
-    assert.equal(p.filter(Boolean).length, 1);
-  });
-
   test('rotate180', () => {
     const b = Bitmap.fromText('##.\n...');
     assert.equal(art(b.rotate180()), '...\n.##');

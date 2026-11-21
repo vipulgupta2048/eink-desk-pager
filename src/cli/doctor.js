@@ -22,13 +22,17 @@ export async function doctor(config) {
       await run('pinctrl', ['get', '24']);
       pinctrl = true;
     } catch {}
-    add('pinctrl available for GPIO', pinctrl, 'pinctrl ships with Raspberry Pi OS; on DietPi run: sudo apt install raspi-utils');
+    add('pinctrl available for GPIO', pinctrl, 'pinctrl ships with Raspberry Pi OS; on DietPi run: sudo apt install raspi-utils-core');
     let spiDevice = false;
     try {
       await import('spi-device');
       spiDevice = true;
     } catch {}
-    add(`spi-device module ${spiDevice ? 'installed' : 'not installed (using /dev/spidev directly)'}`, true);
+    add(
+      `spi-device module ${spiDevice ? 'installed' : 'not installed'}`,
+      spiDevice,
+      'without it SPI runs at the kernel default clock (125 MHz on a Pi), too fast for the panel. Run: sudo apt install build-essential, then reinstall deskpager so the optional spi-device module builds',
+    );
   } else {
     add(`display: ${config.display?.type} (set display.type to "waveshare-2in13-v4" on the Pi)`, true);
   }

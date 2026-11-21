@@ -90,8 +90,10 @@ export class Pager {
     clearTimeout(this.renderTimer);
     for (const t of this.transports) await t.stop?.();
     await this.http?.close();
-    await this.rendering;
-    await this.display?.sleep?.();
+    // a failed refresh was already logged; it must not stop us shutting down
+    await this.rendering.catch(() => {});
+    if (this.display?.close) await this.display.close();
+    else await this.display?.sleep?.();
     this.saveState();
   }
 
@@ -163,7 +165,7 @@ export class Pager {
       const wait = (this.config.minRefreshSeconds ?? 0) * 1000 - (now.getTime() - this.lastRefresh);
       if (!force && wait > 0) {
         clearTimeout(this.renderTimer);
-        this.renderTimer = setTimeout(() => this.refresh().catch(() => {}), wait);
+        this.renderTimer = setTimeout(() => this.refresh().catch((err) => this.log(`refresh failed: ${err.message}`)), wait);
         this.renderTimer.unref?.();
         return false;
       }
@@ -179,14 +181,26 @@ export class Pager {
     return this.rendering;
   }
 
+  // Returns what is now meant to be on screen. The refresh itself may be
+  // held back by minRefreshSeconds or quiet hours, so this can run ahead of
+  // the glass for a few seconds.
   async next() {
-    this.queue.next(this.now().getTime());
+    const packet = this.queue.next(this.now().getTime());
     await this.refresh();
-    return this.lastPacket;
+    return packet ?? this.lastPacket;
   }
 
+  // Dismiss what is on the glass. Asking the queue instead could pick a
+  // different packet if the rotation moved on since the last refresh.
   async ack() {
-    const gone = this.queue.ack(this.now().getTime());
+    const showing = this.lastPacket && this.queue.items.find((p) => p.id === this.lastPacket.id);
+    let gone;
+    if (showing) {
+      this.queue.remove(showing.id);
+      gone = showing;
+    } else {
+      gone = this.queue.ack(this.now().getTime());
+    }
     await this.refresh();
     return gone;
   }

@@ -19,6 +19,8 @@ export function testConfig(dir, overrides = {}) {
       quietHours: null,
       plugins: [],
       pluginDir: path.join(dir, 'plugins'),
+      layoutDir: path.join(dir, 'layouts'),
+      spriteDir: path.join(dir, 'sprites'),
       queueFile: path.join(dir, 'state', 'queue.json'),
     }),
     overrides,

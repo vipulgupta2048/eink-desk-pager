@@ -173,7 +173,7 @@ describe('loadPlugins', () => {
     assert.match(msgs.join('\n'), /unknown hook "teatime"/);
   });
 
-  // BUG: loadPlugins does `const plugin = mod.default ?? mod; plugin.name ??= name;`
+  // Regression: loadPlugins used to do `const plugin = mod.default ?? mod; plugin.name ??= name;`
   // For a plugin with only named exports `mod` is the frozen ES module
   // namespace, so assigning .name throws "Cannot add property name, object
   // is not extensible" and the plugin is reported as failed.
@@ -187,5 +187,39 @@ describe('loadPlugins', () => {
     assert.deepEqual(msgs, []);
     assert.ok(reg.renderer.layouts.has('zz-named-layout'));
     assert.deepEqual(reg.plugins, [{ name: 'zz-named', description: 'named exports only' }]);
+  });
+});
+
+describe('drop-in layouts and sprites', () => {
+  let tmp;
+  before(async () => { tmp = await tmpDir(); });
+  after(() => tmp.cleanup());
+
+  test('every *.json in layoutDir and *.txt in spriteDir is loaded, named after the file', async () => {
+    const layoutDir = path.join(tmp.dir, 'layouts');
+    const spriteDir = path.join(tmp.dir, 'sprites');
+    mkdirSync(layoutDir);
+    mkdirSync(spriteDir);
+    writeFileSync(path.join(layoutDir, 'hello.json'), JSON.stringify({ elements: [{ type: 'sprite', name: 'blob', x: 0, y: 0 }] }));
+    writeFileSync(path.join(layoutDir, 'message.json'), JSON.stringify({ description: 'mine', elements: [] }));
+    writeFileSync(path.join(layoutDir, 'broken.json'), '{ nope');
+    writeFileSync(path.join(layoutDir, 'notes.md'), 'ignored');
+    writeFileSync(path.join(spriteDir, 'blob.txt'), '##\n##\n');
+    const logs = [];
+    const reg = createRegistry({ log: (m) => logs.push(m) });
+    await loadPlugins(reg, { plugins: [], pluginDir: null, layoutDir, spriteDir });
+    const { renderer } = reg;
+    assert.ok(renderer.layouts.has('hello'));
+    assert.equal(renderer.layouts.get('message').description, 'mine', 'overrides a built-in by name');
+    assert.ok(!renderer.layouts.has('broken') && !renderer.layouts.has('notes'));
+    assert.match(logs.join('\n'), /could not load .*broken\.json/);
+    const bmp = renderer.render({ layout: 'hello' });
+    assert.deepEqual([bmp.get(0, 0), bmp.get(1, 1), bmp.get(2, 2)], [1, 1, 0]);
+  });
+
+  test('missing folders are fine', async () => {
+    const reg = createRegistry();
+    await loadPlugins(reg, { plugins: [], layoutDir: path.join(tmp.dir, 'nope'), spriteDir: path.join(tmp.dir, 'nope2') });
+    assert.ok(reg.renderer.layouts.has('message'));
   });
 });

@@ -1,5 +1,6 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import { startPager } from '../helpers/pager.js';
 import { req, waitFor } from '../helpers/index.js';
 import { decodePNG, grayToBitmap, encodePNG } from '../../src/render/png.js';
@@ -176,7 +177,7 @@ describe('HTTP API', () => {
     assert.ok(r.json.problems.length > 0);
   });
 
-  // BUG: Pager.preview() calls renderer.render() which throws a plain Error
+  // Regression: Pager.preview() called renderer.render(), which throws a plain Error
   // for an unknown layout (or an undecodable image), and http.js maps
   // anything that isn't a PacketError/SyntaxError to 500.
   test('POST /preview with an unknown layout is a client error', async () => {
@@ -208,7 +209,9 @@ describe('HTTP API', () => {
     assert.equal(byKey.json.removed, 1);
     const missing = await req(base, '/packets/never-was', { method: 'DELETE' });
     assert.equal(missing.status, 404);
-    assert.deepEqual(missing.json, { ok: false, removed: 0 });
+    assert.equal(missing.json.ok, false);
+    assert.equal(missing.json.removed, 0);
+    assert.match(missing.json.error, /nothing queued with id or replace_key "never-was"/);
   });
 
   test('GET /layouts', async () => {
@@ -242,7 +245,7 @@ describe('HTTP API', () => {
     await waitFor(async () => (await req(base, '/status')).json.showing?.id === 'quote', { message: 'quote back on screen' });
   });
 
-  // BUG: with no token configured, GET /?token=... reflects the query
+  // Regression: with no token configured, GET /?token=... used to reflect the query
   // parameter straight into the HTML (an attribute and a <script>), so a
   // crafted link runs script on the pager's origin.
   test('the preview page does not reflect ?token= unescaped', async () => {
@@ -283,5 +286,60 @@ describe('HTTP API with a token', () => {
     const page = await req(ctx.base, '/?token=s3cret', { as: 'text' });
     assert.equal(page.status, 200);
     assert.match(page.text, /screen\.png\?scale=3&token=s3cret/);
+  });
+});
+
+describe('HTTP API edge cases', () => {
+  let ctx;
+  let base;
+  before(async () => {
+    ctx = await startPager();
+    base = ctx.base;
+  });
+  after(() => ctx.stop());
+
+  const raw = (text) => new Promise((resolve, reject) => {
+    const sock = net.connect(ctx.pager.http.port, '127.0.0.1');
+    let out = '';
+    sock.on('data', (d) => (out += d));
+    sock.on('end', () => resolve(out));
+    sock.on('error', reject);
+    sock.end(text);
+  });
+
+  test('an unparseable request URL is a 400, and the server stays up', async () => {
+    const res = await raw('GET http://[ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+    assert.match(res, /^HTTP\/1\.1 400/);
+    assert.match(res, /bad request URL/, 'answered by our handler, not the HTTP parser');
+    assert.equal((await req(base, '/status')).status, 200);
+  });
+
+  test('DELETE /packets/ with no id does not clear the queue', async () => {
+    await req(base, '/packets', { method: 'POST', body: { id: 'keep-me', title: 'x' } });
+    const r = await req(base, '/packets/', { method: 'DELETE' });
+    assert.equal(r.status, 400);
+    assert.ok((await req(base, '/packets')).json.packets.some((p) => p.id === 'keep-me'));
+  });
+
+  test('a malformed %-escape in a packet id is a 400, not a 500', async () => {
+    const r = await req(base, '/packets/%E0%A4%A', { method: 'DELETE' });
+    assert.equal(r.status, 400);
+  });
+
+  test('an oversized body gets a readable 413', async () => {
+    const r = await req(base, '/packets', { method: 'POST', body: 'x'.repeat(3 * 1024 * 1024) });
+    assert.equal(r.status, 413);
+    assert.match(r.json.error, /too large/);
+  });
+
+  test('an oversized chunked body (no content-length) gets a readable 413 too', async () => {
+    const body = new ReadableStream({
+      start(c) {
+        for (let i = 0; i < 48; i++) c.enqueue(new Uint8Array(64 * 1024).fill(120));
+        c.close();
+      },
+    });
+    const res = await fetch(`${base}/packets`, { method: 'POST', body, duplex: 'half' });
+    assert.equal(res.status, 413);
   });
 });

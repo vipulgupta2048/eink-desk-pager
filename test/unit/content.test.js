@@ -99,7 +99,7 @@ describe('no em dashes', () => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, e.name);
         if (e.isDirectory()) visit(full);
-        else if (/\.(js|json|md|txt|sh|service|yml)$|user-data|network-config/.test(e.name) && readFileSync(full, 'utf8').includes('—')) bad.push(full);
+        else if (/\.(js|json|md|txt|sh|service|yml)$|user-data|network-config/.test(e.name) && readFileSync(full, 'utf8').includes('\u2014')) bad.push(full);
       }
     };
     for (const d of dirs) visit(path.join(ROOT, d));

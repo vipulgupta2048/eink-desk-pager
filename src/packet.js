@@ -45,7 +45,7 @@ export function validate(input) {
   if (typeof input.priority === 'number' && (input.priority < 1 || input.priority > 5 || !Number.isInteger(input.priority))) {
     problems.push('"priority" should be a whole number from 1 (low) to 5 (urgent)');
   }
-  if (typeof input.ttl === 'number' && input.ttl < 0) problems.push('"ttl" should be 0 (never expires) or more seconds');
+  if (typeof input.ttl === 'number' && !(input.ttl >= 0)) problems.push('"ttl" should be 0 (never expires) or more seconds');
   if (typeof input.created_at === 'string' && Number.isNaN(Date.parse(input.created_at))) {
     problems.push('"created_at" should be an ISO 8601 date');
   }
