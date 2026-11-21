@@ -2,17 +2,23 @@
   "name": "big",
   "description": "One or two words, as big as they'll go. For BRB, SHIP IT, IN A MEETING and other things you want readable from across the room.",
   "fields": {
-    "body": "the words, short is best (1-12 characters reads from a distance)",
+    "body": "the words, short is best (1-12 characters reads from a distance). Falls back to the title if there's no body",
     "data.caption": "optional small line underneath"
   },
   "elements": [
     { "type": "rect", "x": 0, "y": 0, "w": 250, "h": 122, "radius": 4, "thickness": 2 },
 
-    { "type": "text", "unless": "{{data.caption}}", "x": 8, "y": 6, "w": 234, "h": 110, "text": "{{body | upper}}",
-      "fit": [{ "name": "huge", "scale": 2 }, "huge", "big", "body"], "align": "center", "valign": "middle" },
+    { "type": "group", "unless": "{{data.caption}}", "children": [
+      { "type": "text", "when": "{{body}}", "x": 8, "y": 6, "w": 234, "h": 110, "text": "{{body | upper}}",
+        "fit": [{ "name": "huge", "scale": 2 }, "huge", "big", "body"], "align": "center", "valign": "middle" },
+      { "type": "text", "unless": "{{body}}", "x": 8, "y": 6, "w": 234, "h": 110, "text": "{{title | upper}}",
+        "fit": [{ "name": "huge", "scale": 2 }, "huge", "big", "body"], "align": "center", "valign": "middle" }
+    ]},
 
     { "type": "group", "when": "{{data.caption}}", "children": [
-      { "type": "text", "x": 8, "y": 6, "w": 234, "h": 82, "text": "{{body | upper}}",
+      { "type": "text", "when": "{{body}}", "x": 8, "y": 6, "w": 234, "h": 82, "text": "{{body | upper}}",
+        "fit": [{ "name": "huge", "scale": 2 }, "huge", "big", "body"], "align": "center", "valign": "middle" },
+      { "type": "text", "unless": "{{body}}", "x": 8, "y": 6, "w": 234, "h": 82, "text": "{{title | upper}}",
         "fit": [{ "name": "huge", "scale": 2 }, "huge", "big", "body"], "align": "center", "valign": "middle" },
       { "type": "sprite", "name": "sparkle-small", "x": 24, "y": 98 },
       { "type": "sprite", "name": "sparkle-small", "x": 221, "y": 98 },

@@ -3,6 +3,7 @@
   "description": "Shows a PNG you send in the packet's \"image\" field (base64). Anything you can render on a laptop, the pager can show.",
   "fields": { "image": "base64 PNG, 250x122 is ideal; it gets scaled and dithered" },
   "elements": [
-    { "type": "image", "x": 0, "y": 0, "w": 250, "h": 122, "src": "{{image}}" }
+    { "type": "text", "unless": "{{image}}", "x": 10, "y": 10, "w": 230, "h": 102, "text": "No image in this packet. Send a base64 PNG in \"image\".", "fit": ["body", "small"], "align": "center", "valign": "middle" },
+    { "type": "image", "when": "{{image}}", "x": 0, "y": 0, "w": 250, "h": 122, "src": "{{image}}" }
   ]
 }

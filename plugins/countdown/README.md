@@ -7,6 +7,8 @@ deskpager countdown 2026-12-25 Christmas
 deskpager countdown 2027-03-14 "Mom's birthday" --json
 ```
 
+Add `-p 4` to keep it above everyday messages. Dates that have already been are refused.
+
 Each label gets its own `replace_key` (`countdown:<label>`), so sending the same label again updates it instead of stacking a second one. The packet expires at the end of the day itself, after a day of "TODAY".
 
 To remove one early: `deskpager rm "countdown:Christmas"`.
@@ -31,5 +33,5 @@ Or send the packet by hand from anywhere:
 Preview it without a pager:
 
 ```sh
-deskpager preview -l countdown -d date=2026-12-25 -d label=Christmas --frame
+deskpager preview -l countdown -d date=2026-12-25 -d label=Christmas --frame -o countdown.png
 ```

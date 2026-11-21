@@ -60,9 +60,12 @@ export default {
 
         if (first === 'stop') {
           // DELETE /packets/<key> also matches replace_key, so this finds it
-          const res = await c.del('/packets/focus').catch((err) => {
-            if (/404/.test(err.message)) return { ok: false, removed: 0 };
-            throw err;
+          // A 404 only means nothing was running. Ask the queue rather than
+          // parse the error text; that throws too if the pager is unreachable.
+          const res = await c.del('/packets/focus').catch(async (err) => {
+            const { packets = [] } = await c.queue();
+            if (packets.some((p) => p.replace_key === 'focus')) throw err;
+            return { ok: false, removed: 0 };
           });
           return out(res.removed ? 'focus stopped' : 'no focus session running', res);
         }

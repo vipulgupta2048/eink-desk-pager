@@ -8,7 +8,7 @@ Inky pHAT. Thank you to Chris Crocker-White, Catherine Tung and everyone else wh
 built and maintained it. Read the original write-up on the
 [balena blog](https://blog.balena.io/send-personal-messages-and-inspirational-quotes-with-this-e-ink-display-project/).
 
-Desk Pager is a rewrite from scratch in Node.js: no code from Inkyshot is
+E-ink Desk Pager is a rewrite from scratch in Node.js: no code from Inkyshot is
 included, but the idea, and the joy of it, is theirs. Inkyshot is MIT licensed,
 Copyright (c) 2022 Balena Labs Projects.
 

@@ -25,6 +25,6 @@
 
     { "type": "text", "x": 64, "y": 10, "w": 176, "h": 24, "text": "{{title}}", "fit": ["big", "title", "small"], "maxLines": 1 },
     { "type": "text", "x": 64, "y": 40, "w": 176, "h": 64, "text": "{{body}}", "fit": ["body", "small"] },
-    { "type": "text", "when": "{{from}}", "x": 64, "y": 108, "w": 178, "h": 10, "text": "{{from}}", "font": "tiny", "align": "right", "wrap": false }
+    { "type": "text", "when": "{{from}}", "x": 64, "y": 108, "w": 178, "h": 10, "text": "{{from}}", "font": "tiny", "align": "right", "maxLines": 1 }
   ]
 }

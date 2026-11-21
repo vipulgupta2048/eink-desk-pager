@@ -21,7 +21,7 @@
 
     { "type": "text", "x": 22, "y": 17, "w": 206, "h": 76, "text": "{{body}}", "fit": ["big", "body", "small"], "align": "center", "valign": "middle" },
 
-    { "type": "line", "x1": 108, "y1": 97, "x2": 142, "y2": 97, "dashed": true },
+    { "type": "line", "when": "{{data.name}}", "x1": 108, "y1": 97, "x2": 142, "y2": 97, "dashed": true },
     { "type": "text", "when": "{{data.name}}", "x": 30, "y": 102, "w": 198, "h": 16, "text": "{{data.sign}} {{data.name}}", "fit": ["body", "small"], "align": "right", "maxLines": 1 },
     { "type": "sprite", "when": "{{data.name}}", "name": "heart-small", "x": 232, "y": 106 }
   ]

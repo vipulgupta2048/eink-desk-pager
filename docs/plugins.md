@@ -1,14 +1,24 @@
 # Writing a plugin
 
+Just want a new screen? You may not need a plugin at all. Drop a layout
+`.json` in `~/.config/deskpager/layouts/` or a sprite `.txt` in
+`~/.config/deskpager/sprites/` (the folders are `layoutDir` and `spriteDir` in
+`config.json`) and it's there next time the CLI or the pager starts. Copy one
+from [`layouts/`](../layouts) to get going, and check it with
+`deskpager preview -l <name> --text`.
+
+Reach for a plugin when you need code: a filter, a command, a new way for
+packets to arrive, a different display.
+
 A plugin is one JavaScript file. Drop it in `~/.config/deskpager/plugins/` and it
-loads the next time the pager (or the CLI) starts. No build step, no registry,
-no restart dance beyond `sudo systemctl restart deskpager`.
+loads the next time the pager (or the CLI) starts. No build step and no
+registry; on the Pi, `sudo systemctl restart deskpager` picks it up.
 
 ```js
 // ~/.config/deskpager/plugins/hello.js
 export default {
   name: 'hello',
-  description: 'Says hello every morning',
+  description: 'A big hello, and a command to send one',
   setup(pager) {
     pager.layout({
       name: 'hello',
@@ -29,7 +39,12 @@ export default {
 
 ```bash
 deskpager hello Ana
+deskpager preview -l hello -t Ana --text   # no pager needed
 ```
+
+The command runs wherever you type it, but the pager draws the layout, so put
+the file on the pager too (and in the same folder on your laptop, if you send
+from there).
 
 ## What `setup(pager)` gets
 
@@ -42,18 +57,19 @@ deskpager hello Ana
 | `pager.element(type, draw)` | add a new layout element type |
 | `pager.display(name, factory)` | add a display driver (see below) |
 | `pager.transport(name, factory)` | add a way for packets to arrive |
-| `pager.command(name, { summary, run })` | add a `deskpager <name>` command |
+| `pager.command(name, { summary, run })` | add a `deskpager <name>` command. `summary` is its line in `deskpager help`; `run(args, { client, config, out, registry })` gets the raw arguments, a pager client and `out(human, json)`, which prints JSON when `--json` was passed |
 | `pager.on('packet', fn)` | see every incoming packet; return it (changed or not), or `null` to drop it |
 | `pager.on('render', fn)` | last chance to swap what's drawn |
 | `pager.on('start', fn)` | the daemon is up; you get the `Pager` |
-| `pager.send(packet)` | queue a packet (on the pager itself) |
+| `pager.send(packet)` | queue a packet (straight in on the pager, over HTTP from the CLI) |
 | `pager.options` | your section of `config.pluginOptions` |
 | `pager.log(msg)` | log with your plugin's name in front |
 
 ## A transport
 
-Anything that can produce JSON can feed the pager. A transport is an object
-with `start(onPacket)` and `stop()`:
+Anything that can produce JSON can feed the pager. The factory gets your
+section of `config.transports` and returns an object with `start(onPacket)`
+and `stop()`:
 
 ```js
 pager.transport('every-hour', (options) => {

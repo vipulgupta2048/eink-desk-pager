@@ -21,5 +21,7 @@ Filter arguments in a layout are plain strings, which is why `elapsed_pct` takes
 Preview it without a pager:
 
 ```sh
-deskpager preview -l focus -d started_at=2026-11-19T10:00:00Z -d ends_at=2026-11-19T10:25:00Z -d task="write the report" --frame
+deskpager preview -l focus -d started_at=2026-11-19T10:00:00Z -d ends_at=2026-11-19T10:25:00Z -d task="write the report" --frame -o focus.png
 ```
+
+Those times are in the past, so you'll see "time's up" and a full bar. Use times around now to see minutes ticking down.

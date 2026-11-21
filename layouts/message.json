@@ -2,18 +2,21 @@
   "name": "message",
   "description": "The everyday one. A title bar and a message that shrinks its font to fit.",
   "fields": {
-    "title": "optional headline in the top bar",
+    "title": "optional headline in the top bar (sent on its own, it's shown big instead)",
     "body": "the message, wraps and shrinks to fit",
     "from": "shown bottom right when set"
   },
   "elements": [
     { "type": "rect", "x": 0, "y": 0, "w": 250, "h": 122, "radius": 4, "thickness": 2 },
     { "type": "group", "when": "{{title}}", "children": [
-      { "type": "rect", "x": 4, "y": 4, "w": 242, "h": 20, "radius": 2, "fill": true },
-      { "type": "text", "x": 10, "y": 6, "w": 230, "h": 16, "text": "{{title | upper}}", "font": "title", "ink": 0, "wrap": false, "maxLines": 1 }
+      { "type": "group", "when": "{{body}}", "children": [
+        { "type": "rect", "x": 4, "y": 4, "w": 242, "h": 20, "radius": 2, "fill": true },
+        { "type": "text", "x": 10, "y": 6, "w": 230, "h": 16, "text": "{{title | upper}}", "font": "title", "ink": 0, "maxLines": 1 },
+        { "type": "text", "x": 10, "y": 30, "w": 230, "h": 76, "text": "{{body}}", "fit": ["big", "body", "small"], "align": "center", "valign": "middle" }
+      ]}
     ]},
-    { "type": "text", "when": "{{title}}", "x": 10, "y": 30, "w": 230, "h": 76, "text": "{{body}}", "fit": ["big", "body", "small"], "align": "center", "valign": "middle" },
+    { "type": "text", "when": "{{title}}", "unless": "{{body}}", "x": 10, "y": 8, "w": 230, "h": 98, "text": "{{title}}", "fit": ["huge", "big", "body", "small"], "align": "center", "valign": "middle" },
     { "type": "text", "unless": "{{title}}", "x": 10, "y": 8, "w": 230, "h": 98, "text": "{{body}}", "fit": ["huge", "big", "body", "small"], "align": "center", "valign": "middle" },
-    { "type": "text", "when": "{{from | default:''}}", "x": 120, "y": 108, "w": 122, "h": 10, "text": "{{from}}", "font": "tiny", "align": "right", "wrap": false }
+    { "type": "text", "when": "{{from | default:''}}", "x": 120, "y": 108, "w": 122, "h": 10, "text": "{{from}}", "font": "tiny", "align": "right", "maxLines": 1 }
   ]
 }

@@ -4,6 +4,8 @@ Lets any MCP-capable coding agent (Claude Code, Command Code, Cursor, Codex, ...
 
 Run it as `deskpager mcp`. You never start it yourself; your agent does, from the config below.
 
+It speaks both kinds of MCP client: the current spec (2026-07-28, where every request carries its version in `_meta` and clients may probe with `server/discover`) and the older `initialize` handshake (2024-11-05 through 2025-11-25).
+
 ## Point it at your pager
 
 The server talks to the pager over HTTP, using the same settings as the rest of the CLI:
@@ -76,7 +78,7 @@ If `deskpager` isn't on your PATH, use `"command": "node"` and `"args": ["/path/
 
 Messages are signed `agent/mcp` unless the agent passes `from`, or you start the server with `deskpager mcp --from claude`. You can also set it once in config with `pluginOptions: { "mcp-notify": { "from": "claude" } }`.
 
-If the pager can't be reached, `preview_packet` still works: it renders locally with the same layouts and says so.
+If the pager can't be reached, `preview_packet` and `list_layouts` still work: they use the local layouts and say so.
 
 ## Try it without an agent
 
@@ -84,6 +86,14 @@ If the pager can't be reached, `preview_packet` still works: it renders locally 
 printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"notify_pager","arguments":{"title":"Build done","body":"All tests pass"}}}' \
+  | deskpager mcp
+```
+
+The same call the 2026-07-28 way, no handshake:
+
+```sh
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notify_pager","arguments":{"title":"Build done","body":"All tests pass"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}' \
   | deskpager mcp
 ```
 

@@ -4,9 +4,18 @@ import { normalize, validate } from '../../src/packet.js';
 // A small MCP server over stdio: one JSON-RPC 2.0 message per line in,
 // one per line out. stdout belongs to the protocol, so anything a human
 // should read goes to stderr.
+//
+// It speaks both eras of MCP. Modern clients (2026-07-28 and later) put the
+// protocol version in every request's _meta and may probe with
+// server/discover. Older clients open with an initialize handshake. Either
+// way the same four tools answer.
 
-export const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const LATEST = SUPPORTED_VERSIONS[0];
+export const MODERN_VERSIONS = ['2026-07-28'];
+export const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+export const SUPPORTED_VERSIONS = [...MODERN_VERSIONS, ...LEGACY_VERSIONS];
+
+const META = 'io.modelcontextprotocol/';
+const INSTRUCTIONS = 'Use notify_pager to tap the user on the shoulder via their e-ink desk pager when a long task finishes, you need input, or something fails. Keep messages very short.';
 
 const PACKET_PROPERTIES = {
   title: { type: 'string', description: 'Short headline, a few words. Shown in the top bar.' },
@@ -100,8 +109,14 @@ export function createServer({ client, renderer = null, from = 'agent/mcp', vers
     },
 
     async list_layouts() {
-      const res = await client.layouts();
-      return text(JSON.stringify(res.layouts ?? res, null, 2));
+      try {
+        const res = await client.layouts();
+        return text(JSON.stringify(res.layouts ?? res, null, 2));
+      } catch (err) {
+        // No pager? The local layouts match unless the pager runs extra plugins.
+        if (!renderer) throw err;
+        return text(`${JSON.stringify(renderer.layouts.list(), null, 2)}\n\nThese are the local layouts; the pager could not be reached (${err.message}).`);
+      }
     },
 
     async clear_pager() {
@@ -110,21 +125,30 @@ export function createServer({ client, renderer = null, from = 'agent/mcp', vers
     },
   };
 
+  const serverInfo = { name: 'deskpager', version };
+
   const methods = {
+    // legacy handshake (2025-11-25 and earlier)
     initialize(params = {}) {
       const asked = params.protocolVersion;
       return {
-        protocolVersion: SUPPORTED_VERSIONS.includes(asked) ? asked : LATEST,
+        protocolVersion: LEGACY_VERSIONS.includes(asked) ? asked : LEGACY_VERSIONS[0],
         capabilities: { tools: {} },
-        serverInfo: { name: 'deskpager', version },
-        instructions: 'Use notify_pager to tap the user on the shoulder via their e-ink desk pager when a long task finishes, you need input, or something fails. Keep messages very short.',
+        serverInfo,
+        instructions: INSTRUCTIONS,
       };
     },
+    // modern probe (2026-07-28 and later)
+    'server/discover': () => ({
+      supportedVersions: MODERN_VERSIONS,
+      capabilities: { tools: {} },
+      instructions: INSTRUCTIONS,
+    }),
     ping: () => ({}),
     'tools/list': () => ({ tools: TOOLS }),
     async 'tools/call'(params = {}) {
       const tool = tools[params.name];
-      if (!tool) throw new RpcError(-32602, `unknown tool "${params.name}"`);
+      if (!tool) throw new RpcError(-32602, `Unknown tool: ${params.name}`);
       try {
         return await tool(params.arguments ?? {});
       } catch (err) {
@@ -135,22 +159,42 @@ export function createServer({ client, renderer = null, from = 'agent/mcp', vers
     },
   };
 
+  const reply = (id, result) => ({ jsonrpc: '2.0', id, result });
+  const fail = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code, message, ...(data ? { data } : {}) } });
+
   // Returns the response object, or null when nothing should be written.
   async function handle(msg) {
     if (!msg || typeof msg !== 'object' || Array.isArray(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
       // a response to something we never asked, or junk
       if (msg && typeof msg === 'object' && 'id' in msg && !('method' in msg)) return null;
-      return { jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32600, message: 'invalid request' } };
+      return fail(msg?.id ?? null, -32600, 'invalid request');
     }
     // notifications/initialized, notifications/cancelled and friends never
     // get a reply, and none of them need us to do anything
     if (!('id' in msg)) return null;
+
+    // A modern request names its protocol version in _meta; a legacy one
+    // relies on the initialize handshake instead.
+    const meta = msg.params?._meta ?? {};
+    const asked = meta[`${META}protocolVersion`];
+    const modern = asked !== undefined || msg.method === 'server/discover';
+    if (modern) {
+      if (typeof asked !== 'string' || typeof meta[`${META}clientCapabilities`] !== 'object') {
+        return fail(msg.id, -32602, `requests need _meta["${META}protocolVersion"] and _meta["${META}clientCapabilities"]`);
+      }
+      if (!MODERN_VERSIONS.includes(asked)) {
+        return fail(msg.id, -32022, 'Unsupported protocol version', { supported: MODERN_VERSIONS, requested: asked });
+      }
+      if (msg.method === 'initialize') return fail(msg.id, -32601, 'initialize is not part of a modern request');
+    }
+
     const fn = methods[msg.method];
-    if (!fn) return { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: `method not found: ${msg.method}` } };
+    if (!fn) return fail(msg.id, -32601, `method not found: ${msg.method}`);
     try {
-      return { jsonrpc: '2.0', id: msg.id, result: await fn(msg.params) };
+      const result = await fn(msg.params);
+      return reply(msg.id, modern ? { resultType: 'complete', ...result, _meta: { [`${META}serverInfo`]: serverInfo } } : result);
     } catch (err) {
-      return { jsonrpc: '2.0', id: msg.id, error: { code: err.code ?? -32603, message: err.message } };
+      return fail(msg.id, err.code ?? -32603, err.message);
     }
   }
 

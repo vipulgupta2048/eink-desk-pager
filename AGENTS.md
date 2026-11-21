@@ -43,7 +43,10 @@ there, it looks right on the panel.
 ## MCP
 
 `deskpager mcp` is a stdio MCP server with `notify_pager`, `preview_packet`,
-`list_layouts` and `clear_pager`. Set `DESKPAGER_URL` in its environment.
+`list_layouts` and `clear_pager`. Set `DESKPAGER_URL` in its environment. It
+speaks MCP 2026-07-28 (per-request `_meta`, `server/discover`) and the older
+`initialize` handshake (2024-11-05 to 2025-11-25). Setup for each client is in
+[plugins/mcp-notify](plugins/mcp-notify).
 
 ## Repo map
 
@@ -66,7 +69,10 @@ there, it looks right on the panel.
 
 ## Making a layout
 
-Copy `layouts/message.json`. Elements are drawn in order at pixel coordinates
+Copy `layouts/message.json` into `~/.config/deskpager/layouts/` (or the
+folder `layoutDir` points at), give it a new `name`, and it loads the next time
+the CLI or the pager starts; no plugin needed. Custom sprites go in
+`~/.config/deskpager/sprites/` (`spriteDir`) as `<name>.txt`. Elements are drawn in order at pixel coordinates
 on a 250x122 canvas: `text`, `rect`, `line`, `circle`, `sprite`, `bar`,
 `pattern`, `invert`, `image`, `group`, `each`. Any string can use
 `{{path | filter:arg}}`; `when` / `unless` show an element conditionally. Fonts:

@@ -28,7 +28,7 @@ export function daysUntil(value, now = new Date()) {
   return Math.max(0, Math.round((day - startOfDay(now)) / DAY_MS));
 }
 
-const USAGE = 'usage: deskpager countdown <YYYY-MM-DD> [label words...] [--json] [--to <url>]';
+const USAGE = 'usage: deskpager countdown <YYYY-MM-DD> [label words...] [-p 1-5] [--json] [--to <url>]';
 
 export default {
   name: 'countdown',
@@ -57,6 +57,7 @@ export default {
         const [date, ...words] = positionals;
         const day = parseDay(date);
         if (!day) throw new Error(`"${date ?? ''}" is not a date. ${USAGE}`);
+        if (day.getTime() + DAY_MS <= Date.now()) throw new Error(`${date} has already been. ${USAGE}`);
         const label = words.join(' ').trim() || date;
 
         // Expire at the end of the day itself, so "TODAY" shows for a day
@@ -78,7 +79,7 @@ export default {
         const [r] = res.results ?? [];
         if (!res.ok) process.exitCode = 1;
         return out(
-          r?.error ? `rejected: ${r.error}` : `${n} day${n === 1 ? '' : 's'} until ${label} (${r?.status ?? 'sent'})`,
+          r?.error ? `rejected: ${r.error}` : `${n === 0 ? `${label} is today` : `${n} day${n === 1 ? '' : 's'} until ${label}`} (${r?.status ?? 'sent'})`,
           { ...res, days: n, label, date },
         );
       },

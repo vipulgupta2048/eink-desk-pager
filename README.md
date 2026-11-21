@@ -61,8 +61,9 @@ Or just render a packet to a PNG, no pager needed:
 node bin/deskpager.js preview -l big -t "SHIP IT" --frame -o ship.png
 ```
 
-There's a Docker setup too: `docker compose up` runs a pager and a little
-sender that cycles through the examples.
+There's a Docker setup too: `docker compose up --build` runs a pager on
+[localhost:8080](http://localhost:8080) and a little sender that cycles
+through the examples.
 
 ## Hardware
 
@@ -110,13 +111,16 @@ Everything the pager shows is a packet: one small JSON object. Only `title` or
 The full schema is in [`schema/packet.schema.json`](schema/packet.schema.json).
 Send one packet, an array, or newline-separated JSON to `POST /packets`, or let
 the CLI do it. Packets can also arrive through [ntfy](https://ntfy.sh) (works
-from anywhere, no port forwarding) or MQTT.
+from anywhere, no port forwarding) or MQTT (after `npm install mqtt`).
 
 ## Layouts
 
 Layouts are JSON files: shapes, text, sprites and progress bars at pixel
-coordinates. Fonts shrink to fit, sprites are drawn in plain text, and you can
-add your own by dropping a file in a folder.
+coordinates. Fonts shrink to fit and sprites are drawn in plain text. To add
+your own, drop a layout `.json` in `~/.config/deskpager/layouts/` or a sprite
+`.txt` in `~/.config/deskpager/sprites/` (change the folders with `layoutDir`
+and `spriteDir` in `config.json`). `deskpager layouts` shows it straight away;
+restart the pager to pick it up there.
 
 <table>
 <tr>
@@ -152,9 +156,9 @@ WhatsApp and iMessage bridges are all plugin-shaped and very welcome.
 ## For agents
 
 If you're an AI agent working on or with this project, start with
-[AGENTS.md](AGENTS.md). Every command takes `--json`, `deskpager preview --text`
-draws the screen in your terminal, and `deskpager schema` prints the packet
-format.
+[AGENTS.md](AGENTS.md). Commands take `--json` for machine-readable output,
+`deskpager preview --text` draws the screen in your terminal, and
+`deskpager schema` prints the packet format.
 
 ## Want one?
 
@@ -168,7 +172,7 @@ No shop, no pressure, just a hello. If I've got the time, I'll make you one.
 This started as a love letter to
 [Inkyshot](https://github.com/balena-io-experimental/inkyshot), balena's 2020
 quote-of-the-day display, by Chris Crocker-White, Catherine Tung and friends.
-Desk Pager is a fresh rewrite without balena, but the idea is theirs. Fonts are
+E-ink Desk Pager is a fresh rewrite without balena, but the idea is theirs. Fonts are
 [Spleen](https://github.com/fcambus/spleen) by Frederic Cambus. Details in
 [NOTICE.md](NOTICE.md).
 

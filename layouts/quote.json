@@ -5,7 +5,7 @@
   "elements": [
     { "type": "rect", "x": 0, "y": 0, "w": 250, "h": 122, "radius": 4, "thickness": 2 },
     { "type": "text", "x": 12, "y": 8, "w": 226, "h": 86, "text": "“{{body}}”", "fit": ["big", "body", "small"], "align": "center", "valign": "middle" },
-    { "type": "line", "x1": 95, "y1": 98, "x2": 155, "y2": 98, "dashed": true },
-    { "type": "text", "x": 12, "y": 103, "w": 226, "h": 14, "text": "{{data.author}}", "font": "small", "align": "center", "wrap": false }
+    { "type": "line", "when": "{{data.author}}", "x1": 95, "y1": 98, "x2": 155, "y2": 98, "dashed": true },
+    { "type": "text", "x": 12, "y": 103, "w": 226, "h": 14, "text": "{{data.author}}", "font": "small", "align": "center", "maxLines": 1 }
   ]
 }
