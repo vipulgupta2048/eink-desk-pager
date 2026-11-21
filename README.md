@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/gallery/tweet-replica.png" alt="The desk pager showing an agent alert: 3 agents waiting on you, a progress bar at 64 percent, a headset smiley and a running cat" width="620">
+<img src="docs/teaser.png" alt="E-ink Desk Pager: a tiny e-paper screen showing an agent alert with a progress bar at 64 percent, plus a standup list, a note from home and a focus timer">
 
 # E-ink Desk Pager
 
