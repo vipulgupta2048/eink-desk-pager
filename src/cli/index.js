@@ -6,6 +6,7 @@ import { loadConfig } from '../config.js';
 import { normalize, parseMany, validate } from '../packet.js';
 import { createRegistry, loadPlugins } from '../plugins.js';
 import { encodePNG } from '../render/png.js';
+import { Bitmap } from '../render/bitmap.js';
 import { PAPER } from '../transports/http.js';
 import { publishNtfy } from '../transports/ntfy.js';
 import { Pager } from '../pager.js';
@@ -140,6 +141,8 @@ usage: deskpager <command> [options]
 on the pager
   start                 run the pager (display + http + any enabled transports)
   doctor                check SPI, GPIO and config on a Raspberry Pi
+  blank                 wipe the panel to white before you put it away
+                        (stop the pager service first)
 
 sending (from anywhere on your network)
   send [text]           queue a packet:  deskpager send "lunch?" -t "Ana"
@@ -172,7 +175,7 @@ other options
   --frame               preview: put the screen inside a little device mockup
 `;
 
-const BUILTIN_COMMANDS = new Set(['start', 'doctor', 'send', 'preview', 'examples', 'layouts', 'schema', 'status', 'queue', 'next', 'ack', 'rm', 'clear', 'screen']);
+const BUILTIN_COMMANDS = new Set(['start', 'doctor', 'blank', 'send', 'preview', 'examples', 'layouts', 'schema', 'status', 'queue', 'next', 'ack', 'rm', 'clear', 'screen']);
 
 export async function main(argv = process.argv.slice(2)) {
   const [command = 'help', ...rest] = argv;
@@ -223,6 +226,27 @@ export async function main(argv = process.argv.slice(2)) {
       process.on('SIGINT', shutdown);
       process.on('SIGTERM', shutdown);
       return;
+    }
+
+    // Waveshare's manual asks for the screen to be cleared before the panel
+    // is stored for a long time. The pager service must be stopped first, or
+    // its next refresh draws over the blank screen.
+    case 'blank': {
+      const { values } = parse({ display: { type: 'string' }, 'screen-dir': { type: 'string' } }, false);
+      if (values.display) config.display = { ...config.display, type: values.display };
+      if (values['screen-dir']) config.display = { ...config.display, dir: values['screen-dir'] };
+      const registry = await localRegistry(config);
+      const factory = registry.displays[config.display.type];
+      if (!factory) throw new Error(`unknown display "${config.display.type}". Known: ${Object.keys(registry.displays).join(', ')}`);
+      const display = await factory(config.display, { log: registry.log });
+      await display.init();
+      try {
+        if (display.clear) await display.clear();
+        else await display.show(new Bitmap(display.width, display.height));
+      } finally {
+        await display.close?.();
+      }
+      return out(values, `wiped the ${display.name} display to white`, { ok: true, display: display.name });
     }
 
     case 'send': {

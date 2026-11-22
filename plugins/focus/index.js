@@ -4,22 +4,36 @@ import { client as pagerClient } from '../../src/cli/client.js';
 
 const layout = JSON.parse(readFileSync(new URL('./layout.json', import.meta.url), 'utf8'));
 
+// The minutes on screen move in steps of this size (25, 20, 15...), so the
+// picture changes every five minutes instead of every minute. A real panel
+// only redraws every few minutes anyway (ambientRefreshSeconds), and a number
+// that moves in honest steps beats one that quietly lags the clock.
+// pluginOptions.focus.stepMinutes changes it; 1 counts every minute.
+export const STEP_MINUTES = 5;
+
 function toTime(v) {
-  const t = Date.parse(v);
-  return Number.isNaN(t) ? null : t;
+  const t = typeof v === 'number' ? v : Date.parse(v);
+  return Number.isFinite(t) ? t : null;
 }
 
-// Minutes until an ISO end time, rounded up so "0" really means done.
-export function minutesLeft(endsAt, now = Date.now()) {
+// Minutes until an ISO end time, rounded up so "0" really means done, then
+// up to the next whole step. The steps line up with the end, so "time's up"
+// arrives on time; given the start, it never shows more than the session.
+export function minutesLeft(endsAt, now = Date.now(), { step = 1, startedAt } = {}) {
   const end = toTime(endsAt);
-  if (end === null) return 0;
-  return Math.max(0, Math.ceil((end - now) / 60_000));
+  if (end === null || now >= end) return 0;
+  const size = Number(step) > 0 ? Number(step) : 1;
+  const shown = Math.ceil((end - now) / (size * 60_000)) * size;
+  const start = toTime(startedAt);
+  if (start === null || start >= end) return shown;
+  return Math.min(shown, Math.ceil((end - start) / 60_000));
 }
 
 // How much of the session has passed, 0 to 100. Takes either
 // (start, end) or an object with started_at and ends_at, because filter
-// arguments in a layout are plain strings and can't point at data.
-export function elapsedPct(start, end, now = Date.now()) {
+// arguments in a layout are plain strings and can't point at data. It moves
+// with the minutes on screen, so the bar and the number always agree.
+export function elapsedPct(start, end, now = Date.now(), { step = 1 } = {}) {
   if (start && typeof start === 'object') {
     end = start.ends_at;
     start = start.started_at;
@@ -27,7 +41,9 @@ export function elapsedPct(start, end, now = Date.now()) {
   const s = toTime(start);
   const e = toTime(end);
   if (s === null || e === null || e <= s) return 0;
-  return Math.round(Math.min(1, Math.max(0, (now - s) / (e - s))) * 100);
+  // the moment at which the minutes on screen were exactly right
+  const at = e - minutesLeft(e, now, { step, startedAt: s }) * 60_000;
+  return Math.round(Math.min(1, Math.max(0, (at - s) / (e - s))) * 100);
 }
 
 const USAGE = 'usage: deskpager focus <minutes> [task words...] [--json]\n       deskpager focus stop';
@@ -37,8 +53,11 @@ export default {
   description: 'A pomodoro style focus screen with minutes left and a progress bar.',
   setup(api) {
     api.layout(layout);
-    api.filter('minutes_left', function (v) { return minutesLeft(v, this?.now ? Date.parse(this.now) : Date.now()); });
-    api.filter('elapsed_pct', function (v, end) { return elapsedPct(v, end, this?.now ? Date.parse(this.now) : Date.now()); });
+    const step = Number(api.options.stepMinutes) > 0 ? Number(api.options.stepMinutes) : STEP_MINUTES;
+    // `this` is the render context: its clock (faked in tests) and the packet's data
+    const clock = (ctx) => (ctx?.now ? Date.parse(ctx.now) : Date.now());
+    api.filter('minutes_left', function (v) { return minutesLeft(v, clock(this), { step, startedAt: this?.data?.started_at }); });
+    api.filter('elapsed_pct', function (v, end) { return elapsedPct(v, end, clock(this), { step }); });
 
     api.command('focus', {
       description: 'start a focus timer: deskpager focus 25 "write the report"',

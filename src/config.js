@@ -31,9 +31,19 @@ export const DEFAULTS = {
     mqtt: { enabled: false, url: 'mqtt://localhost:1883', topic: 'deskpager/packets' },
   },
 
+  // queued messages take turns this often (never faster than
+  // ambientRefreshSeconds on a real panel)
   rotateSeconds: 300,
-  // e-paper doesn't like being hammered; never refresh faster than this
+  // E-paper wears with every refresh. Waveshare asks for at least 180s
+  // between refreshes and at least one a day. Something you send still
+  // shows within minRefreshSeconds, though more than ten in a row slow down
+  // to one per ambientRefreshSeconds. Redraws nobody asked for (rotation, a
+  // focus timer, the quote changing) wait ambientRefreshSeconds. Only for
+  // real panels: the png and null displays just use minRefreshSeconds.
   minRefreshSeconds: 5,
+  ambientRefreshSeconds: 180,
+  // redraw a picture that hasn't changed after this long (0 = never)
+  idleRefreshHours: 24,
   // how long a message stays if the sender doesn't say (0 = until removed)
   defaultTtl: 0,
   // the quote changes this often when nothing else is queued

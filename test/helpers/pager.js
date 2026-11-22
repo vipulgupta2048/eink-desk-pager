@@ -15,7 +15,9 @@ export function testConfig(dir, overrides = {}) {
       token: null,
       display: { type: 'png', dir: null, rotate: false },
       transports: { http: { enabled: true }, ntfy: { enabled: false }, mqtt: { enabled: false } },
+      // no refresh limits unless a test is about them
       minRefreshSeconds: 0,
+      ambientRefreshSeconds: 0,
       quietHours: null,
       plugins: [],
       pluginDir: path.join(dir, 'plugins'),

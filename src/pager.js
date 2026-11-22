@@ -3,13 +3,29 @@ import path from 'node:path';
 import { normalize } from './packet.js';
 import { Queue } from './queue.js';
 import { quotePacket } from './quotes.js';
-import { inQuietHours } from './config.js';
+import { DEFAULTS, inQuietHours } from './config.js';
 import { createRegistry, loadPlugins } from './plugins.js';
-import { startHttp } from './transports/http.js';
+import { startHttp, exposureWarning } from './transports/http.js';
+
+// A burst of this many quick refreshes is fine. After that the pager slows
+// to one per ambientRefreshSeconds until the budget has filled up again, so
+// a script that sends in a loop can't wear the panel out.
+export const REFRESH_BURST = 10;
+
+// setTimeout can't wait longer than this; past it, timers fire at once.
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 // The thing that runs on the Pi. Takes packets from every transport, keeps
 // the queue, and pushes a new frame to the display only when the picture
 // actually changes (e-paper refreshes are slow and flashy, so we're stingy).
+//
+// Two kinds of refresh, following Waveshare's advice for the panel (at least
+// 180s apart, at least one a day):
+//  - prompt: somebody did something and wants to see it (a new packet, next,
+//    ack, a removal). Waits minRefreshSeconds and spends from the burst budget.
+//  - ambient: nobody asked (rotation, a packet expiring, a focus timer or the
+//    quote changing on its own). Waits ambientRefreshSeconds since the last one.
+// Displays with `panel: false` (png, null) only get minRefreshSeconds.
 export class Pager {
   constructor(config, { registry, now = () => new Date(), log = console.log } = {}) {
     this.config = config;
@@ -21,6 +37,10 @@ export class Pager {
     this.lastPacket = null;
     this.lastRefresh = 0;
     this.refreshes = 0;
+    // set when somebody is waiting to see a change, cleared once they have
+    this.prompt = false;
+    this.credit = REFRESH_BURST;
+    this.creditAt = 0;
     this.transports = [];
     this.startedAt = null;
     this.renderTimer = null;
@@ -58,9 +78,15 @@ export class Pager {
     this.display = await factory(displayCfg, { log: this.log });
     await this.display.init();
 
+    // Rotation can't outrun the ambient limit, or a message would have its
+    // turn while the glass was still waiting and never be shown at all.
+    this.queue.rotateSeconds = Math.max(this.config.rotateSeconds ?? DEFAULTS.rotateSeconds, this.limits().ambient / 1000);
+
     if (http && this.config.transports?.http?.enabled !== false) {
       this.http = await startHttp(this, { host: this.config.host, port: this.config.port, token: this.config.token });
       this.log(`http: listening on http://${this.config.host}:${this.http.port}`);
+      const warning = exposureWarning({ host: this.config.host, token: this.config.token });
+      if (warning) this.log(warning);
     }
 
     for (const [name, cfg] of Object.entries(this.config.transports ?? {})) {
@@ -113,11 +139,17 @@ export class Pager {
     return { id: packet.id, status };
   }
 
+  // Somebody changed the queue and wants to see it. Bursts ("send 10
+  // packets") collapse into one refresh.
   scheduleRefresh() {
     if (this.stopped) return;
-    // collapse bursts ("send 10 packets") into one refresh
+    this.prompt = true;
+    this.retryIn(250);
+  }
+
+  retryIn(ms) {
     clearTimeout(this.renderTimer);
-    this.renderTimer = setTimeout(() => this.refresh().catch((err) => this.log(`refresh failed: ${err.message}`)), 250);
+    this.renderTimer = setTimeout(() => this.refresh().catch((err) => this.log(`refresh failed: ${err.message}`)), Math.min(ms, MAX_TIMER_MS));
     this.renderTimer.unref?.();
   }
 
@@ -146,7 +178,38 @@ export class Pager {
     }
   }
 
-  async refresh({ force = false } = {}) {
+  // The refresh rules for the display in use, in milliseconds. A missing
+  // setting falls back to the default rather than to "no limit".
+  limits() {
+    const panel = this.display?.panel !== false;
+    const ms = (key, unit) => Math.max(0, Number(this.config[key] ?? DEFAULTS[key]) || 0) * unit;
+    return {
+      min: ms('minRefreshSeconds', 1000),
+      ambient: panel ? ms('ambientRefreshSeconds', 1000) : 0,
+      idle: panel ? ms('idleRefreshHours', 3_600_000) : 0,
+    };
+  }
+
+  // The burst budget at time t. One refresh costs one; it fills back up at
+  // one per ambientRefreshSeconds.
+  budget(t, ambient) {
+    if (!ambient) return REFRESH_BURST;
+    return Math.min(REFRESH_BURST, this.credit + Math.max(0, t - this.creditAt) / ambient);
+  }
+
+  // How long a refresh at time t has to wait, in ms. 0 or less means now.
+  // A clock that jumped backwards counts as "just refreshed", never as a
+  // wait longer than the limit itself.
+  holdFor(t, { min, ambient }) {
+    const since = Math.max(0, t - this.lastRefresh);
+    if (!this.prompt) return ambient - since;
+    const credit = this.budget(t, ambient);
+    const refill = credit >= 1 ? 0 : (1 - credit) * ambient;
+    return Math.max(min - since, refill);
+  }
+
+  async refresh({ force = false, prompt = false } = {}) {
+    if (prompt) this.prompt = true;
     const run = async () => {
       if (this.stopped) return false;
       let packet = this.currentPacket();
@@ -158,22 +221,35 @@ export class Pager {
         this.log(`could not render ${packet.id} (${packet.layout}): ${err.message}`);
         frame = this.renderPacket({ layout: 'message', title: 'Layout error', body: err.message, data: {} });
       }
-      if (!force && this.lastFrame && frame.equals(this.lastFrame)) return false;
 
       const now = this.now();
-      if (!force && inQuietHours(this.config.quietHours, now)) return false;
-      const wait = (this.config.minRefreshSeconds ?? 0) * 1000 - (now.getTime() - this.lastRefresh);
-      if (!force && wait > 0) {
-        clearTimeout(this.renderTimer);
-        this.renderTimer = setTimeout(() => this.refresh().catch((err) => this.log(`refresh failed: ${err.message}`)), wait);
-        this.renderTimer.unref?.();
-        return false;
+      const t = now.getTime();
+      const limits = this.limits();
+      const changed = !this.lastFrame || !frame.equals(this.lastFrame);
+      // Waveshare: refresh at least once every 24 hours, even a still picture.
+      const overdue = limits.idle > 0 && t - this.lastRefresh >= limits.idle;
+      if (!force) {
+        if (!changed && !overdue) {
+          // whatever somebody asked for didn't change the picture
+          this.prompt = false;
+          return false;
+        }
+        if (inQuietHours(this.config.quietHours, now)) return false;
+        const wait = this.holdFor(t, limits);
+        if (wait > 0) {
+          this.retryIn(wait);
+          return false;
+        }
+        if (!changed) this.log(`nothing changed for ${this.config.idleRefreshHours ?? DEFAULTS.idleRefreshHours}h, refreshing the panel anyway`);
       }
 
       await this.display.show(frame);
+      this.credit = Math.max(0, this.budget(t, limits.ambient) - 1);
+      this.creditAt = t;
+      this.prompt = false;
       this.lastFrame = frame;
       this.lastPacket = packet;
-      this.lastRefresh = now.getTime();
+      this.lastRefresh = t;
       this.refreshes += 1;
       return true;
     };
@@ -186,7 +262,7 @@ export class Pager {
   // the glass for a few seconds.
   async next() {
     const packet = this.queue.next(this.now().getTime());
-    await this.refresh();
+    await this.refresh({ prompt: true });
     return packet ?? this.lastPacket;
   }
 
@@ -201,7 +277,7 @@ export class Pager {
     } else {
       gone = this.queue.ack(this.now().getTime());
     }
-    await this.refresh();
+    await this.refresh({ prompt: true });
     return gone;
   }
 

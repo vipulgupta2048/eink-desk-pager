@@ -129,6 +129,48 @@ export function makePNG(pixels, { colorType = 2, filter = 0, interlace = 0, dept
   ]);
 }
 
+// Palette image (colour type 3) at 1, 2, 4 or 8 bits per pixel. `rows` are
+// arrays of palette indexes, `palette` is [[r,g,b], ...] and `alpha` is the
+// optional tRNS list, one value per palette entry from the start. pngjs can
+// read these but not write them, hence this.
+export function makePalettePNG(rows, { palette, alpha, depth = 8, filter = 0 }) {
+  const height = rows.length;
+  const width = rows[0].length;
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = depth;
+  ihdr[9] = 3;
+  const stride = Math.ceil((width * depth) / 8);
+  const packed = rows.map((row) => {
+    const line = Buffer.alloc(stride);
+    row.forEach((index, x) => {
+      const bit = x * depth;
+      line[bit >> 3] |= index << (8 - depth - (bit & 7));
+    });
+    return line;
+  });
+  const raw = Buffer.alloc((stride + 1) * height);
+  packed.forEach((line, y) => {
+    const off = y * (stride + 1);
+    raw[off] = filter;
+    for (let i = 0; i < stride; i++) {
+      let v = line[i];
+      if (filter === 1) v -= i ? line[i - 1] : 0; // palette rows are one byte per "pixel" for filtering
+      else if (filter === 2) v -= y ? packed[y - 1][i] : 0;
+      raw[off + 1 + i] = v & 0xff;
+    }
+  });
+  return Buffer.concat([
+    SIG,
+    chunk('IHDR', ihdr),
+    chunk('PLTE', Buffer.from(palette.flat())),
+    ...(alpha ? [chunk('tRNS', Buffer.from(alpha))] : []),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
 // ---------------------------------------------------------------------------
 // A tiny BDF font: 4x6 cell, glyphs for 'A' (3px wide ink), 'I' (1px wide
 // ink), space and '?' (fallback).

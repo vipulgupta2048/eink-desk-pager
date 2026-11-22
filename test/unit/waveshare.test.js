@@ -7,11 +7,31 @@ import { fakeHardware } from '../helpers/index.js';
 const ROW_BYTES = 16; // 122 px / 8, rounded up
 const BUF_LEN = ROW_BYTES * 250;
 
+// Waveshare's init(): SWRESET, then driver output, data entry mode, RAM
+// window and cursor, border, display update control, temperature sensor.
+const INIT = [0x12, 0x01, 0x11, 0x44, 0x45, 0x4e, 0x4f, 0x3c, 0x21, 0x18];
+// display() + TurnOnDisplay(), then sleep()
+const REFRESH = [0x24, 0x22, 0x20];
+const SLEEP = [0x10];
+
+// The data bytes sent right after the first `cmd` command.
+const dataAfter = (hw, cmd) => {
+  const i = hw.log.findIndex((e) => e.op === 'spi' && e.dc === 0 && e.bytes[0] === cmd);
+  return [...hw.log.slice(i + 1).find((e) => e.op === 'spi').bytes];
+};
+
 describe('waveshare 2.13" V4 driver', () => {
-  test('init: power, reset pulse, then software reset 0x12', async () => {
+  test('init() leaves the panel asleep until there is something to show', async () => {
     const hw = fakeHardware();
     const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi });
     await d.init();
+    assert.deepEqual(hw.log, []);
+  });
+
+  test('a refresh starts like Waveshare\'s init(): power, reset pulse, then software reset 0x12', async () => {
+    const hw = fakeHardware();
+    const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi });
+    await d.show(new Bitmap(250, 122));
     const firstSpi = hw.log.findIndex((e) => e.op === 'spi');
     const before = hw.log.slice(0, firstSpi);
     // power on and busy as input
@@ -22,80 +42,98 @@ describe('waveshare 2.13" V4 driver', () => {
     assert.deepEqual(rst, [1, 0, 1]);
     // waited for busy before talking
     assert.ok(before.some((e) => e.op === 'read' && e.pin === PINS.busy));
-    // first command is the software reset
-    const cmds = hw.commands();
-    assert.equal(cmds[0], 0x12);
-    assert.deepEqual(cmds, [0x12, 0x01, 0x11, 0x44, 0x45, 0x4e, 0x4f, 0x3c, 0x21, 0x18]);
+    assert.deepEqual(hw.commands(), [...INIT, ...REFRESH, ...SLEEP]);
     // RAM windows cover the whole portrait panel
-    const dataAfter = (cmd) => {
-      const i = hw.log.findIndex((e) => e.op === 'spi' && e.dc === 0 && e.bytes[0] === cmd);
-      return [...hw.log.slice(i + 1).find((e) => e.op === 'spi').bytes];
-    };
-    assert.deepEqual(dataAfter(0x01), [0xf9, 0x00, 0x00]);
-    assert.deepEqual(dataAfter(0x44), [0x00, 15]);
-    assert.deepEqual(dataAfter(0x45), [0x00, 0x00, 249, 0]);
+    assert.deepEqual(dataAfter(hw, 0x01), [0xf9, 0x00, 0x00]);
+    assert.deepEqual(dataAfter(hw, 0x44), [0x00, 15]);
+    assert.deepEqual(dataAfter(hw, 0x45), [0x00, 0x00, 249, 0]);
   });
 
   test('pwr pin is optional', async () => {
     const hw = fakeHardware();
     const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi, pins: { ...PINS, pwr: null } });
-    await d.init();
+    await d.show(new Bitmap(250, 122));
     assert.ok(!hw.log.some((e) => e.op === 'output' && e.pin === PINS.pwr));
   });
 
-  test('show(): 0x24 + 4000 byte buffer, then 0x22 0xF7 0x20 and wait', async () => {
+  test('show(): 0x24 + 4000 byte buffer, 0x22 0xF7 0x20, wait, then deep sleep 0x10 0x01', async () => {
     const hw = fakeHardware();
     const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi });
-    await d.init();
-    hw.log.length = 0;
     const bmp = new Bitmap(250, 122);
     bmp.set(0, 0);
     await d.show(bmp);
-    const spi = hw.log.filter((e) => e.op === 'spi');
-    assert.deepEqual(spi.map((e) => [e.dc, e.bytes.length]), [[0, 1], [1, BUF_LEN], [0, 1], [1, 1], [0, 1]]);
-    assert.equal(spi[0].bytes[0], 0x24);
+    const from = hw.log.findIndex((e) => e.op === 'spi' && e.dc === 0 && e.bytes[0] === 0x24);
+    const tail = hw.log.slice(from);
+    const spi = tail.filter((e) => e.op === 'spi');
+    assert.deepEqual(spi.map((e) => [e.dc, e.bytes.length]), [[0, 1], [1, BUF_LEN], [0, 1], [1, 1], [0, 1], [0, 1], [1, 1]]);
     assert.deepEqual([...spi[1].bytes], [...d.toPanelBuffer(bmp)]);
-    assert.equal(spi[2].bytes[0], 0x22);
-    assert.equal(spi[3].bytes[0], 0xf7);
-    assert.equal(spi[4].bytes[0], 0x20);
-    // waits for the refresh to finish
-    assert.equal(hw.log.at(-1).op, 'read');
+    assert.deepEqual(spi.map((e) => (e.bytes.length === 1 ? e.bytes[0] : 'frame')), [0x24, 'frame', 0x22, 0xf7, 0x20, 0x10, 0x01]);
+    // the sleep command only goes once the refresh has finished
+    const go = tail.findIndex((e) => e.op === 'spi' && e.dc === 0 && e.bytes[0] === 0x20);
+    const sleep = tail.findIndex((e) => e.op === 'spi' && e.dc === 0 && e.bytes[0] === 0x10);
+    assert.ok(tail.slice(go, sleep).some((e) => e.op === 'read' && e.pin === PINS.busy));
   });
 
-  test('show() initialises a sleeping panel first', async () => {
+  test('every refresh wakes the panel with a full init and leaves it asleep', async () => {
     const hw = fakeHardware();
     const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi });
     await d.show(new Bitmap(250, 122));
-    assert.equal(hw.commands()[0], 0x12);
-    hw.log.length = 0;
-    await d.sleep();
-    assert.deepEqual(hw.commands(), [0x10]);
-    hw.log.length = 0;
     await d.show(new Bitmap(250, 122));
-    assert.equal(hw.commands()[0], 0x12, 'woken with a reset');
+    assert.deepEqual(hw.commands(), [...INIT, ...REFRESH, ...SLEEP, ...INIT, ...REFRESH, ...SLEEP]);
     hw.log.length = 0;
-    await d.sleep();
-    await d.sleep(); // already asleep: no-op
-    assert.deepEqual(hw.commands(), [0x10]);
+    await d.sleep(); // already asleep: nothing to send
+    assert.deepEqual(hw.log, []);
   });
 
-  test('clear() writes an all-paper buffer', async () => {
+  test('clear() writes an all-paper buffer, then sleeps', async () => {
     const hw = fakeHardware();
     const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi });
     await d.clear();
     const buf = hw.log.filter((e) => e.op === 'spi' && e.bytes.length === BUF_LEN)[0].bytes;
     assert.ok(buf.every((b) => b === 0xff));
+    assert.deepEqual(hw.commands().slice(-4), [...REFRESH, ...SLEEP]);
   });
 
-  test('close() sleeps, cuts power like Waveshare\'s module_exit, then closes spi', async () => {
-    const hw = fakeHardware();
-    const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi, powerOffDelayMs: 0 });
-    await d.init();
+  test('a refresh that never finishes still puts the panel to sleep and reports the busy error', async () => {
+    let stuck = true;
+    let refreshing = false;
+    const hw = fakeHardware({ busy: () => (stuck && refreshing ? 1 : 0) });
+    const write = hw.spi.write;
+    hw.spi.write = async (bytes) => {
+      if (bytes.length === 1 && bytes[0] === 0x20) refreshing = true;
+      return write(bytes);
+    };
+    const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi, busyTimeoutMs: 30 });
+    await assert.rejects(d.show(new Bitmap(250, 122)), /stayed busy for too long/);
+    assert.deepEqual(hw.commands().slice(-1), SLEEP);
+
+    // the next refresh starts from scratch and works
+    stuck = false;
     hw.log.length = 0;
+    await d.show(new Bitmap(250, 122));
+    assert.deepEqual(hw.commands(), [...INIT, ...REFRESH, ...SLEEP]);
+  });
+
+  test('a sleep that fails after a failed refresh does not hide the first error', async () => {
+    const hw = fakeHardware({ busy: () => 1 });
+    const write = hw.spi.write;
+    hw.spi.write = async (bytes) => {
+      if (bytes.length === 1 && bytes[0] === 0x10) throw new Error('spi gone');
+      return write(bytes);
+    };
+    const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi, busyTimeoutMs: 30 });
+    await assert.rejects(d.show(new Bitmap(250, 122)), /stayed busy for too long/);
+  });
+
+  test('close() right after a refresh waits out Waveshare\'s 2s, then cuts power and closes spi', async () => {
+    const hw = fakeHardware();
+    const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi, powerOffDelayMs: 120 });
+    await d.show(new Bitmap(250, 122));
+    hw.log.length = 0;
+    const started = Date.now();
     await d.close();
-    assert.deepEqual(hw.commands(), [0x10]);
-    const after = hw.log.slice(hw.log.findIndex((e) => e.op === 'spi' && e.bytes[0] === 0x01) + 1);
-    assert.deepEqual(after, [
+    assert.ok(Date.now() - started >= 100, `waited ${Date.now() - started}ms`);
+    assert.deepEqual(hw.log, [
       { op: 'output', pin: PINS.rst, value: 0 },
       { op: 'output', pin: PINS.dc, value: 0 },
       { op: 'output', pin: PINS.pwr, value: 0 },
@@ -103,27 +141,37 @@ describe('waveshare 2.13" V4 driver', () => {
     ]);
   });
 
+  test('close() of a panel that never woke cuts power straight away', async () => {
+    const hw = fakeHardware();
+    const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi, powerOffDelayMs: 5000 });
+    await d.init();
+    const started = Date.now();
+    await d.close();
+    assert.ok(Date.now() - started < 1000);
+    assert.deepEqual(hw.commands(), []);
+    assert.equal(hw.log.at(-1).op, 'close');
+  });
+
   test('close() without a pwr pin leaves the pins alone', async () => {
     const hw = fakeHardware();
     const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi, pins: { ...PINS, pwr: null }, powerOffDelayMs: 0 });
-    await d.init();
+    await d.show(new Bitmap(250, 122));
     hw.log.length = 0;
     await d.close();
-    assert.ok(!hw.log.some((e) => e.op === 'output' && e.value === 0 && e.pin !== PINS.dc));
-    assert.equal(hw.log.at(-1).op, 'close');
+    assert.deepEqual(hw.log, [{ op: 'close' }]);
   });
 
   test('busy timeout throws a helpful error', async () => {
     const hw = fakeHardware({ busy: () => 1 });
     const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi, busyTimeoutMs: 30 });
-    await assert.rejects(d.init(), /stayed busy for too long/);
+    await assert.rejects(d.show(new Bitmap(250, 122)), /stayed busy for too long/);
   });
 
   test('busy that clears after a while is waited out', async () => {
     let reads = 0;
     const hw = fakeHardware({ busy: () => (++reads < 3 ? 1 : 0) });
     const d = createWaveshareDisplay({ gpio: hw.gpio, spi: hw.spi, busyTimeoutMs: 1000 });
-    await d.init();
+    await d.show(new Bitmap(250, 122));
     assert.ok(reads >= 3);
   });
 

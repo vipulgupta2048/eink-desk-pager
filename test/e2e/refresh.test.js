@@ -159,6 +159,186 @@ describe('display refresh rules', () => {
   });
 });
 
+// Waveshare: at least 180s between refreshes, at least one every 24 hours.
+describe('protecting the panel', () => {
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+
+  // The test decides when refreshes run: packets still mark the pager as
+  // having somebody waiting, but no debounce timer races the fake clock.
+  async function panelPager(config, { now = clock('2026-06-01T12:00:00Z'), recorder = true } = {}) {
+    const ctx = await startPager({ http: false, recorder, now, config: { ambientRefreshSeconds: 180, ...config } });
+    ctx.pager.scheduleRefresh = () => { ctx.pager.prompt = true; };
+    return { ...ctx, now };
+  }
+
+  // Urgent packets pin the screen, newest first, so each one is a new
+  // picture even while the test clock stands still.
+  const urgent = (ctx, i) => ({
+    id: `loop-${i}`,
+    title: `loop ${i}`,
+    priority: 5,
+    created_at: new Date(ctx.now().getTime() + i * 1000).toISOString(),
+  });
+
+  test('a new packet shows within minRefreshSeconds; a redraw nobody asked for waits ambientRefreshSeconds', async (t) => {
+    const ctx = await panelPager({ minRefreshSeconds: 5 });
+    t.after(() => ctx.stop());
+    assert.equal(ctx.display.shown, 1);
+
+    ctx.now.advance(5000);
+    await ctx.pager.receive({ id: 'brief', title: 'brief', ttl: 30 });
+    assert.equal(await ctx.pager.refresh(), true, 'new packet: 5s is enough');
+
+    ctx.now.advance(31_000); // it expired, the quote is due back
+    assert.equal(await ctx.pager.refresh(), false, 'held back');
+    ctx.now.advance(148_000); // 179s after the last refresh
+    assert.equal(await ctx.pager.refresh(), false, 'still held back');
+    ctx.now.advance(1000);
+    assert.equal(await ctx.pager.refresh(), true);
+    assert.equal(ctx.pager.lastPacket.id, 'quote');
+
+    ctx.now.advance(5000);
+    await ctx.pager.receive({ id: 'news', title: 'news' });
+    assert.equal(await ctx.pager.refresh(), true, 'a packet does not wait for the ambient limit');
+    assert.equal(ctx.display.shown, 4);
+  });
+
+  test('next and ack are prompt, so they skip the ambient limit too', async (t) => {
+    const ctx = await panelPager({});
+    t.after(() => ctx.stop());
+    await ctx.pager.receive({ id: 'a', title: 'A' });
+    await ctx.pager.receive({ id: 'b', title: 'B' });
+    assert.equal(await ctx.pager.refresh(), true);
+    const first = ctx.pager.lastPacket.id;
+    ctx.now.advance(1000);
+    await ctx.pager.next();
+    assert.notEqual(ctx.pager.lastPacket.id, first);
+    ctx.now.advance(1000);
+    await ctx.pager.ack();
+    assert.equal(ctx.display.shown, 4);
+  });
+
+  test('a 23 minute focus timer refreshes the panel 6 times, not 23', async (t) => {
+    const ctx = await panelPager({ plugins: ['focus'] });
+    t.after(() => ctx.stop());
+    const start = ctx.now();
+    await ctx.pager.receive({
+      layout: 'focus',
+      title: 'Focus',
+      priority: 4,
+      ttl: 23 * 60,
+      replace_key: 'focus',
+      data: { started_at: start.toISOString(), ends_at: new Date(start.getTime() + 23 * MIN).toISOString(), task: 'write' },
+    });
+    assert.equal(await ctx.pager.refresh(), true);
+    const shownAt = [];
+    // the 15s tick, for half an hour
+    for (let s = 15; s <= 30 * 60; s += 15) {
+      ctx.now.advance(15_000);
+      if (await ctx.pager.refresh()) shownAt.push(s / 60);
+    }
+    // 23 -> 20 at 3 min, then 15, 10, 5, and the quote back when it expires
+    assert.deepEqual(shownAt, [3, 8, 13, 18, 23]);
+    assert.equal(ctx.pager.lastPacket.id, 'quote');
+  });
+
+  test('after a burst of quick refreshes, packets wait for the budget to refill', async (t) => {
+    const ctx = await panelPager({ minRefreshSeconds: 0 });
+    t.after(() => ctx.stop());
+    // start-up spent one refresh of the burst budget
+    const results = [];
+    for (let i = 0; i < 12; i++) {
+      await ctx.pager.receive(urgent(ctx, i));
+      results.push(await ctx.pager.refresh());
+    }
+    assert.deepEqual(results, [...Array(9).fill(true), false, false, false]);
+    ctx.now.advance(179_000);
+    assert.equal(await ctx.pager.refresh(), false);
+    ctx.now.advance(1000);
+    assert.equal(await ctx.pager.refresh(), true, 'one refresh earned back after ambientRefreshSeconds');
+    assert.equal(ctx.pager.lastPacket.id, 'loop-11');
+  });
+
+  test('a picture that never changes is still refreshed once a day', async (t) => {
+    const ctx = await panelPager({});
+    t.after(() => ctx.stop());
+    // a pinned packet, so the quote changing every 6h doesn't count
+    await ctx.pager.receive({ id: 'still', title: 'still', priority: 5 });
+    assert.equal(await ctx.pager.refresh(), true);
+    ctx.now.advance(24 * HOUR - 1000);
+    assert.equal(await ctx.pager.refresh(), false);
+    ctx.now.advance(1000);
+    assert.equal(await ctx.pager.refresh(), true);
+    assert.ok(ctx.display.frames.at(-1).equals(ctx.display.frames.at(-2)), 'same picture');
+    assert.ok(ctx.logs.some((l) => /nothing changed for 24h/.test(l)));
+    assert.equal(await ctx.pager.refresh(), false, 'and then not again for a day');
+  });
+
+  test('the daily refresh waits for quiet hours to end', async (t) => {
+    const now = clock(new Date(2026, 5, 1, 2, 0)); // local 02:00, start-up still draws
+    // one quote for the whole test, so the picture really doesn't change
+    const ctx = await panelPager({ quietHours: ['23:00', '07:00'], quoteEveryHours: 1e6 }, { now });
+    t.after(() => ctx.stop());
+    now.advance(24 * HOUR); // 02:00 the next day
+    assert.equal(await ctx.pager.refresh(), false);
+    now.advance(5 * HOUR); // 07:00
+    assert.equal(await ctx.pager.refresh(), true);
+    assert.ok(ctx.display.frames.at(-1).equals(ctx.display.frames[0]));
+  });
+
+  test('idleRefreshHours: 0 turns the daily refresh off', async (t) => {
+    const ctx = await panelPager({ idleRefreshHours: 0 });
+    t.after(() => ctx.stop());
+    await ctx.pager.receive({ id: 'still', title: 'still', priority: 5 });
+    await ctx.pager.refresh();
+    ctx.now.advance(48 * HOUR);
+    assert.equal(await ctx.pager.refresh(), false);
+  });
+
+  test('rotation never outruns ambientRefreshSeconds on a panel', async (t) => {
+    const ctx = await panelPager({ rotateSeconds: 60 });
+    t.after(() => ctx.stop());
+    assert.equal(ctx.pager.queue.rotateSeconds, 180);
+    for (const id of ['a', 'b', 'c']) await ctx.pager.receive({ id, title: id });
+    await ctx.pager.refresh();
+    const seen = [ctx.pager.lastPacket.id];
+    for (let s = 15; s <= 600; s += 15) {
+      ctx.now.advance(15_000);
+      if (await ctx.pager.refresh()) seen.push(ctx.pager.lastPacket.id);
+    }
+    assert.deepEqual([...new Set(seen)].sort(), ['a', 'b', 'c'], `every message had a turn: ${seen.join(' ')}`);
+  });
+
+  test('png and null displays have no glass to wear out: only minRefreshSeconds applies', async (t) => {
+    for (const type of ['png', 'null']) {
+      const ctx = await panelPager({ rotateSeconds: 60, display: { type } }, { recorder: false });
+      t.after(() => ctx.stop());
+      assert.equal(ctx.pager.queue.rotateSeconds, 60);
+      await ctx.pager.receive({ id: 'brief', title: 'brief', ttl: 30 });
+      assert.equal(await ctx.pager.refresh(), true);
+      ctx.now.advance(31_000);
+      assert.equal(await ctx.pager.refresh(), true, `${type}: no ambient wait`);
+      for (let i = 0; i < 15; i++) {
+        await ctx.pager.receive(urgent(ctx, i));
+        assert.equal(await ctx.pager.refresh(), true, `${type}: no burst budget`);
+      }
+      ctx.now.advance(48 * HOUR);
+      assert.equal(await ctx.pager.refresh(), false, `${type}: no daily refresh`);
+    }
+  });
+
+  test('a clock that jumps backwards never holds a refresh longer than the limit', async (t) => {
+    const ctx = await panelPager({});
+    t.after(() => ctx.stop());
+    ctx.now.advance(-HOUR); // start-up drew an hour "from now"
+    const t0 = ctx.now().getTime();
+    assert.equal(ctx.pager.holdFor(t0, ctx.pager.limits()), 180_000, 'one ambient wait, not an hour more');
+    ctx.pager.prompt = true;
+    assert.ok(ctx.pager.holdFor(t0, ctx.pager.limits()) <= 0, 'and nothing for something somebody sent');
+  });
+});
+
 describe('pager controls and shutdown', () => {
   test('ack dismisses what is on the glass, even after the rotation moved on', async (t) => {
     let clock = Date.parse('2026-05-05T10:00:00Z');
