@@ -52,5 +52,10 @@
     "url": "git+https://github.com/vipulgupta2048/eink-desk-pager.git"
   },
   "homepage": "https://github.com/vipulgupta2048/eink-desk-pager#readme",
-  "bugs": "https://github.com/vipulgupta2048/eink-desk-pager/issues"
+  "bugs": "https://github.com/vipulgupta2048/eink-desk-pager/issues",
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "pngjs": "^7.0.0"
+  }
 }

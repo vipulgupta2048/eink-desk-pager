@@ -5,16 +5,26 @@ import { normalize, validate } from '../../src/packet.js';
 // one per line out. stdout belongs to the protocol, so anything a human
 // should read goes to stderr.
 //
-// It speaks both eras of MCP. Modern clients (2026-07-28 and later) put the
-// protocol version in every request's _meta and may probe with
-// server/discover. Older clients open with an initialize handshake. Either
-// way the same four tools answer.
+// It speaks both eras of MCP, which the spec allows a "dual-era" server to do
+// (https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning):
+//  - modern, 2026-07-28: no handshake. Every request carries its protocol
+//    version and client capabilities in _meta, every result says
+//    resultType "complete", and clients may probe with server/discover.
+//  - legacy, 2024-11-05 to 2025-11-25: an initialize handshake first.
+// Either way the same four tools answer. test/e2e/mcp-sdk.test.js drives it
+// with the official TypeScript SDK clients in both eras.
 
 export const MODERN_VERSIONS = ['2026-07-28'];
 export const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 export const SUPPORTED_VERSIONS = [...MODERN_VERSIONS, ...LEGACY_VERSIONS];
 
 const META = 'io.modelcontextprotocol/';
+// initialize is the legacy handshake; 2026-07-28 removed ping
+const LEGACY_ONLY = new Set(['initialize', 'ping']);
+// Modern list results must say how long a client may cache them. The tools
+// never change while this process runs and hold nothing private.
+const CACHEABLE = new Set(['server/discover', 'tools/list']);
+const CACHE_HINTS = { ttlMs: 3_600_000, cacheScope: 'public' };
 const INSTRUCTIONS = 'Use notify_pager to tap the user on the shoulder via their e-ink desk pager when a long task finishes, you need input, or something fails. Keep messages very short.';
 
 const PACKET_PROPERTIES = {
@@ -144,6 +154,7 @@ export function createServer({ client, renderer = null, from = 'agent/mcp', vers
       capabilities: { tools: {} },
       instructions: INSTRUCTIONS,
     }),
+    // legacy keep-alive
     ping: () => ({}),
     'tools/list': () => ({ tools: TOOLS }),
     async 'tools/call'(params = {}) {
@@ -174,25 +185,34 @@ export function createServer({ client, renderer = null, from = 'agent/mcp', vers
     if (!('id' in msg)) return null;
 
     // A modern request names its protocol version in _meta; a legacy one
-    // relies on the initialize handshake instead.
+    // relies on the initialize handshake instead. A modern request missing
+    // either required field is malformed (-32602), and an unknown version
+    // gets UnsupportedProtocolVersionError (-32022) listing what we speak.
     const meta = msg.params?._meta ?? {};
     const asked = meta[`${META}protocolVersion`];
+    const capabilities = meta[`${META}clientCapabilities`];
     const modern = asked !== undefined || msg.method === 'server/discover';
     if (modern) {
-      if (typeof asked !== 'string' || typeof meta[`${META}clientCapabilities`] !== 'object') {
+      if (typeof asked !== 'string' || !capabilities || typeof capabilities !== 'object' || Array.isArray(capabilities)) {
         return fail(msg.id, -32602, `requests need _meta["${META}protocolVersion"] and _meta["${META}clientCapabilities"]`);
       }
       if (!MODERN_VERSIONS.includes(asked)) {
         return fail(msg.id, -32022, 'Unsupported protocol version', { supported: MODERN_VERSIONS, requested: asked });
       }
-      if (msg.method === 'initialize') return fail(msg.id, -32601, 'initialize is not part of a modern request');
+      if (LEGACY_ONLY.has(msg.method)) return fail(msg.id, -32601, `${msg.method} is not part of protocol version ${asked}`);
     }
 
     const fn = methods[msg.method];
     if (!fn) return fail(msg.id, -32601, `method not found: ${msg.method}`);
     try {
       const result = await fn(msg.params);
-      return reply(msg.id, modern ? { resultType: 'complete', ...result, _meta: { [`${META}serverInfo`]: serverInfo } } : result);
+      if (!modern) return reply(msg.id, result);
+      return reply(msg.id, {
+        resultType: 'complete',
+        ...(CACHEABLE.has(msg.method) ? CACHE_HINTS : {}),
+        ...result,
+        _meta: { [`${META}serverInfo`]: serverInfo },
+      });
     } catch (err) {
       return fail(msg.id, err.code ?? -32603, err.message);
     }
