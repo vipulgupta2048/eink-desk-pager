@@ -1,16 +1,19 @@
 # Setting up the Pi without Raspberry Pi Imager
 
 Raspberry Pi OS Lite (Trixie) sets itself up on first boot with
-[cloud-init](https://cloudinit.readthedocs.io/). It reads two files from the
-small FAT partition on the card, the one your laptop mounts as **bootfs**:
+[cloud-init](https://www.raspberrypi.com/news/cloud-init-on-raspberry-pi-os/)
+([full docs](https://docs.cloud-init.io/en/latest/)). It reads two files from
+the small FAT partition on the card, the one your laptop mounts as **bootfs**:
 
 - `user-data`: hostname, the `pager` user, your SSH key, timezone, SPI, and a
   first-boot run of `scripts/install.sh`
-- `network-config`: your Wi-Fi name, password and country
+- `network-config`: your Wi-Fi name, password and country, in
+  [Netplan](https://netplan.readthedocs.io/en/stable/) format
 
-**Using Raspberry Pi Imager?** Skip all of this. Its OS customisation screen
-writes these same two files for you. Set the hostname to `pager`, then SSH in
-and run the installer yourself:
+**Using Raspberry Pi Imager?** Skip all of this. Its
+[OS customisation](https://www.raspberrypi.com/documentation/computers/getting-started.html#customisation)
+screen writes these same two files for you. Set the hostname to `pager`, then
+SSH in and run the installer yourself ([read it first](../../scripts/install.sh)):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/vipulgupta2048/eink-desk-pager/main/scripts/install.sh | bash
@@ -18,18 +21,23 @@ curl -fsSL https://raw.githubusercontent.com/vipulgupta2048/eink-desk-pager/main
 
 ## With balenaEtcher (or `dd`)
 
-1. Flash Raspberry Pi OS Lite (64-bit) to the card.
+1. Flash Raspberry Pi OS Lite (64-bit) to the card with
+   [balenaEtcher](https://etcher.balena.io/).
 2. Unplug and replug the card so **bootfs** mounts.
 3. Open `user-data` and `network-config` from this folder and replace every
-   `CHANGE_ME`: your SSH public key, timezone, Wi-Fi name, password and
-   country code.
+   `CHANGE_ME`: your SSH public key
+   ([no key yet?](https://www.raspberrypi.com/documentation/computers/remote-access.html#generate-new-ssh-keypair)),
+   timezone, Wi-Fi name, password and country code. Your edited copies hold
+   your Wi-Fi password, so don't commit or share them.
 4. Copy both onto **bootfs**, overwriting the files already there. Leave
    `meta-data` alone.
 5. Eject, put the card in the Pi and power it up.
 
 The first boot takes a while on a Zero 2 W (10 to 15 minutes is normal). It
 reboots once early on to turn SPI on, then updates apt and installs Node and
-the pager. Leave it powered until `pager.local` answers, then:
+the pager. Leave it powered until `pager.local` answers (or
+[find its IP address](https://www.raspberrypi.com/documentation/computers/remote-access.html#ip-address)),
+then:
 
 ```sh
 ssh pager@pager.local
@@ -46,7 +54,9 @@ something wrong, it's quickest to reflash and start over.
 ## DietPi
 
 DietPi doesn't use cloud-init. It has its own files on the boot partition:
-`dietpi.txt` and `dietpi-wifi.txt`. Set these in `dietpi.txt`:
+`dietpi.txt` and `dietpi-wifi.txt`
+([DietPi's guide](https://dietpi.com/docs/usage/#how-to-do-an-automatic-base-installation-at-first-boot-dietpi-automation)).
+Set these in `dietpi.txt`:
 
 ```ini
 AUTO_SETUP_NET_HOSTNAME=pager

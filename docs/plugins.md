@@ -10,9 +10,12 @@ from [`layouts/`](../layouts) to get going, and check it with
 Reach for a plugin when you need code: a filter, a command, a new way for
 packets to arrive, a different display.
 
-A plugin is one JavaScript file. Drop it in `~/.config/deskpager/plugins/` and it
-loads the next time the pager (or the CLI) starts. No build step and no
-registry; on the Pi, `sudo systemctl restart deskpager` picks it up.
+A plugin is one JavaScript file, an ordinary
+[ES module](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules).
+Drop it in `~/.config/deskpager/plugins/` and it loads the next time the pager
+(or the CLI) starts. No build step and no registry; on the Pi,
+`sudo systemctl restart deskpager` picks it up. Plugins run with the pager's
+permissions, so only install ones you've read.
 
 ```js
 // ~/.config/deskpager/plugins/hello.js
@@ -92,10 +95,17 @@ Then turn it on in `config.json`:
 { "transports": { "every-hour": { "enabled": true } } }
 ```
 
+Send when something actually changes, not on a fast timer. Every refresh
+wears an e-paper panel ([Waveshare's precautions](https://www.waveshare.com/wiki/2.13inch_e-Paper_HAT_Manual#Precautions)),
+and the pager holds back updates that come too fast anyway: after a burst of
+about ten quick refreshes it settles to one every few minutes.
+
 This is the right shape for chat bridges too. A Telegram plugin would long-poll
-`getUpdates` from the Bot API and call `onPacket` for each message; an iOS
-Shortcut or an Android Tasker profile doesn't even need a plugin, it can POST
-straight to `http://pager.local:8080/packets`.
+[`getUpdates`](https://core.telegram.org/bots/api#getupdates) from the Bot API
+and call `onPacket` for each message; an iOS Shortcut or an Android Tasker
+profile doesn't even need a plugin, it can POST straight to
+`http://pager.local:8080/packets`
+([how](https://mixster.dev/2026/11/20/eink-desk-pager-software/#texts-from-home)).
 
 ## A display
 
@@ -108,6 +118,7 @@ pager.display('my-panel', async (options) => ({
   name: 'my-panel',
   width: 250,
   height: 122,
+  panel: true, // set false for screens that don't wear (a browser, a log); they skip the e-paper refresh limits
   async init() {},
   async show(bitmap) { /* push pixels */ },
   async sleep() {},
@@ -121,5 +132,13 @@ pager.display('my-panel', async (options) => ({
 
 ## Sharing it
 
-Publish it to npm as `deskpager-plugin-whatever` and people add the package
-name to `plugins` in their config. That's the whole ecosystem.
+[Publish it to npm](https://docs.npmjs.com/creating-and-publishing-unscoped-public-packages)
+as `deskpager-plugin-whatever`. People install it next to deskpager
+(`npm install -g deskpager-plugin-whatever`) and add it to `plugins` in their
+config. That list replaces the default one, so keep the bundled plugins in it:
+
+```json
+{ "plugins": ["countdown", "focus", "mcp-notify", "deskpager-plugin-whatever"] }
+```
+
+That's the whole ecosystem.

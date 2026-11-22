@@ -10,10 +10,11 @@ Your agents, your reminders and the people you love, without picking up your pho
 [![tests](https://github.com/vipulgupta2048/eink-desk-pager/actions/workflows/test.yml/badge.svg)](https://github.com/vipulgupta2048/eink-desk-pager/actions/workflows/test.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-1f1f23)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A520-1f1f23?logo=node.js&logoColor=white)](package.json)
-[![dependencies: 0](https://img.shields.io/badge/dependencies-0-1f1f23)](package.json)
-[![Raspberry Pi Zero 2 W](https://img.shields.io/badge/Raspberry%20Pi-Zero%202%20W-c51a4a?logo=raspberrypi&logoColor=white)](#hardware)
+[![runtime dependencies: 0](https://img.shields.io/badge/runtime%20dependencies-0-1f1f23)](docs/design.md)
+[![Raspberry Pi Zero 2 W](https://img.shields.io/badge/Raspberry%20Pi-Zero%202%20W-c51a4a?logo=raspberrypi&logoColor=white)](#build-the-real-thing)
 [![MCP](https://img.shields.io/badge/MCP-ready-1f1f23)](plugins/mcp-notify)
 
+**[Try it](#try-it-in-5-minutes-no-hardware)** ·
 **[Build guide](https://mixster.dev/2026/11/20/eink-desk-pager-build/)** ·
 **[Make it talk](https://mixster.dev/2026/11/20/eink-desk-pager-software/)** ·
 [Layouts](#layouts) ·
@@ -36,26 +37,38 @@ script, a phone shortcut, a cron job.
 deskpager send "Lunch at 1?" --title "Ana"
 ```
 
-## Try it without any hardware
+## Try it in 5 minutes, no hardware
 
-The pager runs fine on a laptop with an emulated screen. You'll see exactly the
-pixels the real panel would show.
+The pager runs fine on a laptop with an emulated screen, pixel for pixel what
+the real panel would show. You need [Node.js 20 or newer](https://nodejs.org/en/download).
+Then [clone the repo](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository)
+(or [download the ZIP](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives),
+unzip it and `cd` into `eink-desk-pager-main` instead):
 
 ```bash
-git clone https://github.com/vipulgupta2048/eink-desk-pager && cd eink-desk-pager
+git clone https://github.com/vipulgupta2048/eink-desk-pager
 ```
 
 ```bash
-node bin/deskpager.js start --display png --port 8080
+cd eink-desk-pager
 ```
 
-Open [localhost:8080](http://localhost:8080), then in another terminal:
+Start a pager that only your laptop can reach:
 
 ```bash
-DESKPAGER_URL=http://localhost:8080 node bin/deskpager.js send --example tweet-replica
+node bin/deskpager.js start --display png --host 127.0.0.1 --port 8080
 ```
 
-Or just render a packet to a PNG, no pager needed:
+Open [localhost:8080](http://localhost:8080), then in a second terminal, in
+the same folder:
+
+```bash
+node bin/deskpager.js send "Hello from my laptop" --title "It works" --to http://localhost:8080
+```
+
+`node bin/deskpager.js examples` lists ten more to send with
+`--example <name>`. Ctrl+C stops the pager. Or skip the pager and render a
+packet straight to a PNG:
 
 ```bash
 node bin/deskpager.js preview -l big -t "SHIP IT" --frame -o ship.png
@@ -63,25 +76,38 @@ node bin/deskpager.js preview -l big -t "SHIP IT" --frame -o ship.png
 
 There's a Docker setup too: `docker compose up --build` runs a pager on
 [localhost:8080](http://localhost:8080) and a little sender that cycles
-through the examples.
+through the examples, and `docker compose run --rm test` runs the test suite.
 
-## Hardware
+The emulator redraws as fast as you like. A real panel doesn't: e-paper wears
+if you refresh it constantly, so on the Pi new messages show within seconds
+but rotation and ticking timers wait about three minutes between redraws, and
+the panel sleeps in between. [docs/design.md](docs/design.md#looking-after-the-panel)
+has the details and the settings.
+
+## Build the real thing
 
 - Raspberry Pi Zero 2 W, with a soldered header (sold as the "WH")
 - Waveshare 2.13" e-Paper HAT, V4, black and white (250x122)
-- A microSD card (8 GB is plenty) and a micro USB cable
+- A microSD card (8 GB is plenty) and a good 5V micro USB power supply
 
-That's the whole bill of materials: the HAT presses straight onto the header.
-Flash Raspberry Pi OS Lite with Raspberry Pi Imager or balenaEtcher (DietPi
-works too), then run the installer on the Pi:
+The HAT presses straight onto the header. The build guide takes it from
+there: **[Part 1](https://mixster.dev/2026/11/20/eink-desk-pager-build/)**
+covers flashing, assembly, a hardware check with Waveshare's own demo and the
+first message, and **[Part 2](https://mixster.dev/2026/11/20/eink-desk-pager-software/)**
+hooks up your agents, your phone and plugins. The short version is one
+installer on the Pi ([read it first](scripts/install.sh)):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/vipulgupta2048/eink-desk-pager/main/scripts/install.sh | bash
 ```
 
-The [build guide](https://mixster.dev/2026/11/20/eink-desk-pager-build/) walks
-through every step, and [`os/cloud-init`](os/cloud-init) has
-ready-to-edit setup files if you flash with Etcher.
+Flashing with Etcher? [`os/cloud-init`](os/cloud-init) has ready-to-edit
+files that do all of that on first boot.
+
+Keep the pager on your home network and use the token the installer prints.
+To reach it from anywhere, use
+[ntfy](https://mixster.dev/2026/11/20/eink-desk-pager-software/#reaching-it-from-anywhere-ntfy)
+rather than forwarding a port on your router.
 
 ## Packets
 
@@ -108,7 +134,8 @@ Everything the pager shows is a packet: one small JSON object. Only `title` or
 | `data` | anything else; layouts read it as `{{data.whatever}}` |
 | `image` | a base64 PNG, if you'd rather draw it yourself |
 
-The full schema is in [`schema/packet.schema.json`](schema/packet.schema.json).
+The full [JSON Schema](https://json-schema.org/learn/getting-started-step-by-step)
+is in [`schema/packet.schema.json`](schema/packet.schema.json).
 Send one packet, an array, or newline-separated JSON to `POST /packets`, or let
 the CLI do it. Packets can also arrive through [ntfy](https://ntfy.sh) (works
 from anywhere, no port forwarding) or MQTT (after `npm install mqtt`).
@@ -142,9 +169,9 @@ re-renders all of these images.
 
 Three small ones ship in the box, and they double as examples:
 
-- **[mcp-notify](plugins/mcp-notify)**: an MCP server, so Claude Code, Cursor,
-  Codex or any other MCP client can page you when it's done or stuck.
-  `claude mcp add deskpager -- deskpager mcp`
+- **[mcp-notify](plugins/mcp-notify)**: an [MCP](https://modelcontextprotocol.io/docs/getting-started/intro)
+  server, so Claude Code, Cursor, Codex or any other MCP client can page you
+  when it's done or stuck. Its README has the setup for each one.
 - **[countdown](plugins/countdown)**: `deskpager countdown 2026-12-25 "Christmas"`
 - **[focus](plugins/focus)**: `deskpager focus 25 "write the report"`
 
@@ -158,7 +185,8 @@ WhatsApp and iMessage bridges are all plugin-shaped and very welcome.
 If you're an AI agent working on or with this project, start with
 [AGENTS.md](AGENTS.md). Commands take `--json` for machine-readable output,
 `deskpager preview --text` draws the screen in your terminal, and
-`deskpager schema` prints the packet format.
+`deskpager schema` prints the packet format. [docs/design.md](docs/design.md)
+explains why it's built this way.
 
 ## Want one?
 

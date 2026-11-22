@@ -7,7 +7,8 @@ Desk Pager.
 
 A Node.js daemon that runs on a Raspberry Pi Zero 2 W with a Waveshare 2.13"
 e-paper HAT (250x122 pixels, 1-bit). It receives JSON packets and draws them
-with JSON layouts. Zero runtime dependencies, ESM, Node 20+.
+with JSON layouts. Zero runtime dependencies, ESM, Node 20+. Why it's built
+this way: [docs/design.md](docs/design.md).
 
 ## Sending to a pager
 
@@ -26,6 +27,8 @@ Rules of thumb for messages:
 - Use `priority: 5` only when a human is blocking you. It pins the screen.
 - Give status updates a `replace_key` so they replace each other instead of piling up.
 - Give anything time-bound a `ttl` (seconds).
+- Send when something changes, not on a timer. Every refresh wears the panel,
+  so the pager holds back updates that come too fast.
 
 ## Testing a packet without hardware or a running pager
 
@@ -38,7 +41,9 @@ deskpager schema                                  # the packet JSON schema
 ```
 
 `deskpager preview` uses the same renderer as the Pi, so if it looks right
-there, it looks right on the panel.
+there, it looks right on the panel. Need a live pager to send to?
+`deskpager start --display png --host 127.0.0.1 --port 8080` runs an emulated
+one that only this machine can reach.
 
 ## MCP
 
@@ -85,12 +90,13 @@ Always fill in `description` and `fields`: other agents read them through
 ## Working on the code
 
 ```bash
-npm test             # everything, about 5 seconds
+npm ci               # once: dev-only deps for the interop tests (runtime has none)
+npm test             # everything, about 6 seconds
 npm run test:unit
 npm run gallery      # re-render docs/gallery after touching a layout
 ```
 
-- Keep it dependency-free. Hardware bits (`spi-device`, `mqtt`) are optional and loaded lazily.
+- Keep runtime dependency-free. Hardware bits (`spi-device`, `mqtt`) are optional and loaded lazily. Dev dependencies are fine for tests (the official MCP SDK clients and `pngjs` check our hand-written MCP server and PNG code). See [docs/design.md](docs/design.md).
 - Tests use `node:test` and `node:assert/strict`. Inject `now` instead of sleeping.
 - Every layout, example and quote is rendered in `test/unit/content.test.js`.
 - No em dashes in code, docs or content.

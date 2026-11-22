@@ -1,6 +1,6 @@
 # countdown
 
-"36 days until Christmas", in big digits. Send it once and forget it: the pager redraws every 15 seconds, so the number ticks down by itself at midnight.
+"36 days until Christmas", in big digits. Send it once and forget it: the pager notices when the date changes and redraws on its own, so the number ticks down by itself after midnight.
 
 ```sh
 deskpager countdown 2026-12-25 Christmas
