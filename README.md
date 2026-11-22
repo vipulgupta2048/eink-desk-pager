@@ -162,10 +162,11 @@ If you're an AI agent working on or with this project, start with
 
 ## Want one?
 
-I hand-build a few of these now and then. If you'd like one for your own desk,
-or for someone you love, or you just want to cheer on the next build, email me
-at [vipulgupta2048@gmail.com](mailto:vipulgupta2048@gmail.com?subject=Desk%20pager).
-No shop, no pressure, just a hello. If I've got the time, I'll make you one.
+I'm hand-building a small batch of these. If you'd like one for your desk, or
+for someone you love, email me at
+[vipulgupta2048@gmail.com](mailto:vipulgupta2048@gmail.com?subject=Desk%20pager).
+Whatever they bring in goes to the open source projects this one stands on. No
+shop, no pressure. If I've got the time, I'll make you one.
 
 ## Thanks
 

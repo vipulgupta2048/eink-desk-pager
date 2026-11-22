@@ -1,6 +1,6 @@
 # mcp-notify
 
-Lets any MCP-capable coding agent (Claude Code, Command Code, Cursor, Codex, ...) tap you on the shoulder through the pager. It's a tiny MCP server that speaks JSON-RPC over stdio, written by hand, no SDK and no dependencies.
+Lets any MCP-capable coding agent (Claude Code, Cursor, Codex, ...) tap you on the shoulder through the pager. It's a tiny MCP server that speaks JSON-RPC over stdio, written by hand, no SDK and no dependencies.
 
 Run it as `deskpager mcp`. You never start it yourself; your agent does, from the config below.
 
@@ -40,7 +40,7 @@ Or check it into a project as `.mcp.json`:
 }
 ```
 
-## Everything else (Command Code, Cursor, Claude Desktop, ...)
+## Everything else (Cursor, Claude Desktop, ...)
 
 Most clients take the same `mcpServers` block, just in their own file (Cursor reads `~/.cursor/mcp.json`, for example):
 
