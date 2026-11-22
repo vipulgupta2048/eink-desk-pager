@@ -6,6 +6,7 @@ import { req, waitFor } from '../helpers/index.js';
 import { decodePNG, grayToBitmap, encodePNG } from '../../src/render/png.js';
 import { Renderer } from '../../src/render/layout.js';
 import { Bitmap } from '../../src/render/bitmap.js';
+import { exposureWarning, isLoopback } from '../../src/transports/http.js';
 
 describe('HTTP API', () => {
   let ctx;
@@ -341,5 +342,29 @@ describe('HTTP API edge cases', () => {
     });
     const res = await fetch(`${base}/packets`, { method: 'POST', body, duplex: 'half' });
     assert.equal(res.status, 413);
+  });
+});
+
+describe('the warning when anyone on the network can use the pager', () => {
+  test('warns only for a non-loopback host without a token', () => {
+    for (const host of ['0.0.0.0', '::', '192.168.1.50', 'pager.local', '', undefined]) {
+      const warning = exposureWarning({ host, token: null });
+      assert.match(warning, /no token is set/, String(host));
+      assert.match(warning, /DESKPAGER_TOKEN/);
+      assert.ok(!warning.includes('\n'), 'one line');
+    }
+    for (const host of ['127.0.0.1', '127.0.1.1', 'localhost', '::1', '[::1]', '::ffff:127.0.0.1']) {
+      assert.equal(exposureWarning({ host, token: null }), null, host);
+      assert.equal(isLoopback(host), true, host);
+    }
+    assert.equal(exposureWarning({ host: '0.0.0.0', token: 's3cret' }), null);
+    assert.equal(isLoopback('127.0.0.1.example.com'), false);
+  });
+
+  test('a pager on 127.0.0.1 starts without it', async (t) => {
+    const ctx = await startPager();
+    t.after(() => ctx.stop());
+    assert.ok(ctx.logs.some((l) => l.startsWith('http: listening')));
+    assert.ok(!ctx.logs.some((l) => l.includes('no token is set')));
   });
 });

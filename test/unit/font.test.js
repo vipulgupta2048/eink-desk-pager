@@ -1,5 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { parseBDF, FontBook, defaultFontBook } from '../../src/render/font.js';
 import { Bitmap } from '../../src/render/bitmap.js';
 import { TINY_BDF } from '../helpers/index.js';
@@ -180,4 +181,28 @@ describe('FontBook.wrap with long words', () => {
     const w = book.measure('there', 'body').width;
     assert.deepEqual(book.wrap('hi there', w, 'body'), ['hi', 'there']);
   });
+});
+
+// The reader is hand-written, so check it against the real files it ships
+// with: every glyph each Spleen file declares, with the bitmap its BBX says.
+describe('parseBDF on the bundled Spleen fonts', () => {
+  const dir = new URL('../../assets/fonts/', import.meta.url);
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.bdf'))) {
+    test(file, () => {
+      const source = readFileSync(new URL(file, dir), 'utf8');
+      const font = parseBDF(source);
+      const declared = Number(source.match(/^CHARS (\d+)$/m)[1]);
+      const [w, h] = source.match(/^FONTBOUNDINGBOX (\d+) (\d+)/m).slice(1).map(Number);
+      assert.equal(font.glyphs.size, declared, 'CHARS');
+      assert.equal(font.width, w);
+      assert.equal(font.height, h);
+      for (const glyph of font.glyphs.values()) {
+        assert.equal(glyph.rows.length, glyph.h, `U+${glyph.code.toString(16)} has as many rows as its BBX`);
+        // each row is a whole number of bytes, nothing set past them
+        const bits = Math.ceil(glyph.w / 8) * 8;
+        assert.ok(glyph.rows.every((r) => Number.isInteger(r) && r >= 0 && r < 2 ** bits), `U+${glyph.code.toString(16)} rows fit ${bits} bits`);
+      }
+      for (let code = 0x20; code < 0x7f; code++) assert.ok(font.glyphs.has(code), `printable ASCII U+${code.toString(16)}`);
+    });
+  }
 });

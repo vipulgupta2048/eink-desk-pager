@@ -274,6 +274,15 @@ describe('deskpager CLI', () => {
     assert.equal(r.code, 0, r.stderr);
     assert.equal(JSON.parse(r.stdout).ok, true);
   });
+
+  test('blank wipes the display to white', async () => {
+    const dir = path.join(tmp.dir, 'blank-screens');
+    const r = await json(['blank', '--display', 'png', '--screen-dir', dir]);
+    assert.deepEqual(r.json, { ok: true, display: 'png' });
+    const img = decodePNG(readFileSync(path.join(dir, 'screen.png')));
+    assert.equal(img.width, 250);
+    assert.ok(img.gray.every((v) => v === 255), 'all paper');
+  });
 });
 
 describe('deskpager CLI with a token', () => {

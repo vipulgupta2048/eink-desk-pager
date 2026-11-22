@@ -56,6 +56,19 @@ function authorised(req, url, token) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+// Only this machine can reach a loopback address, so a token is optional
+// there. "[::1]" style brackets are allowed because people copy them from URLs.
+export function isLoopback(host) {
+  const h = String(host ?? '').toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  return h === 'localhost' || h === '::1' || /^127\.\d+\.\d+\.\d+$/.test(h) || /^::ffff:127\.\d+\.\d+\.\d+$/.test(h);
+}
+
+// One line for the log when anyone on the network could use the pager.
+export function exposureWarning({ host, token }) {
+  if (token || isLoopback(host)) return null;
+  return `warning: no token is set, so anyone who can reach ${host || 'this machine'} can send to this pager, clear its queue and see its screen. Set "token" in config.json or DESKPAGER_TOKEN to require one.`;
+}
+
 // The token only ends up in the page if it was the right one (we checked
 // before getting here), and even then it's URL-encoded, never raw.
 const PREVIEW_PAGE = (rawToken) => {
