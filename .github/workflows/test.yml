@@ -19,7 +19,13 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node }}
-      # no dependencies to install, the optional hardware ones are skipped
+          cache: npm
+      # Exactly what package-lock.json says. The pager itself needs nothing;
+      # the dev dependencies are the official MCP SDK and pngjs, which the
+      # interop tests check our hand-written code against. The optional
+      # spi-device binding may fail to build on some Node versions, and npm
+      # carries on without it.
+      - run: npm ci
       - run: npm test
 
   # the same tests on 64-bit ARM, which is what a Pi Zero 2 W runs, on the
@@ -31,4 +37,6 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 20
+          cache: npm
+      - run: npm ci
       - run: npm test

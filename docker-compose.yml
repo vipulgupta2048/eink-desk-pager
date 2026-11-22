@@ -46,8 +46,11 @@ services:
       disable: true
 
   test:
-    image: deskpager:local
-    build: .
+    # the "test" stage of the Dockerfile: the pager plus its dev dependencies
+    image: deskpager:test
+    build:
+      context: .
+      target: test
     profiles: ["test"]
     healthcheck:
       disable: true
