@@ -10,7 +10,7 @@ export default {
   description: 'An MCP server (deskpager mcp) so coding agents can page you.',
   setup(api) {
     api.command('mcp', {
-      description: 'run an MCP server on stdio for Claude Code, Cursor, Codex and friends',
+      description: 'run an MCP server on stdio for Command Code, Cursor, Codex and friends',
       async run(args, { client, config, registry }) {
         const { values } = parseArgs({
           args,

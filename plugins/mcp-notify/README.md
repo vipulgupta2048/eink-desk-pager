@@ -1,6 +1,6 @@
 # mcp-notify
 
-Lets any [MCP](https://modelcontextprotocol.io/docs/getting-started/intro)-capable coding agent (Claude Code, Cursor, Codex, ...) tap you on the shoulder through the pager. It's a tiny MCP server that speaks JSON-RPC over stdio, written by hand, no SDK and no dependencies.
+Lets any [MCP](https://modelcontextprotocol.io/docs/getting-started/intro)-capable coding agent (Command Code, Cursor, Codex, ...) tap you on the shoulder through the pager. It's a tiny MCP server that speaks JSON-RPC over stdio, written by hand, no SDK and no dependencies.
 
 Run it as `deskpager mcp`. You never start it yourself; your agent does, from the config below.
 
@@ -14,29 +14,17 @@ The server talks to the pager over HTTP, using the same settings as the rest of 
 - `DESKPAGER_TOKEN` or `--token`, if your pager has a token (the installer always sets one)
 - `--to <url>` works too, if you'd rather put it in the args
 
-## Claude Code
+Use the Pi's IP address instead of `pager.local` if your network doesn't do mDNS.
+
+## Command Code
 
 ```sh
-claude mcp add --env DESKPAGER_URL=http://pager.local:8080 --env DESKPAGER_TOKEN=your-token --transport stdio deskpager -- deskpager mcp
+cmd mcp add -s user -e DESKPAGER_URL=http://pager.local:8080 -e DESKPAGER_TOKEN=your-token deskpager -- deskpager mcp
 ```
 
-Keep `--transport stdio` between the last `--env` and the name, or Claude Code reads the name as another variable. [Claude Code's MCP docs](https://code.claude.com/docs/en/mcp#option-3-add-a-local-stdio-server) have the details. Use the Pi's IP address instead of `pager.local` if your network doesn't do mDNS.
+`-s user` makes it available in all your projects. Start `cmd` and run `/mcp` to check it, or see [Command Code's MCP docs](https://commandcode.ai/docs/mcp).
 
-Or check it into a project as `.mcp.json`. Leave the token out of git: Claude Code [fills in `${DESKPAGER_TOKEN}`](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json) from your environment.
-
-```json
-{
-  "mcpServers": {
-    "deskpager": {
-      "command": "deskpager",
-      "args": ["mcp"],
-      "env": { "DESKPAGER_URL": "http://pager.local:8080", "DESKPAGER_TOKEN": "${DESKPAGER_TOKEN}" }
-    }
-  }
-}
-```
-
-## Everything else (Cursor, Claude Desktop, ...)
+## Other agents (Cursor, Codex, ...)
 
 Most clients take the same `mcpServers` block, just in their own file (Cursor reads `~/.cursor/mcp.json`, see [Cursor's MCP docs](https://cursor.com/docs/mcp)):
 
@@ -72,7 +60,7 @@ If `deskpager` isn't on your PATH, use `"command": "node"` and `"args": ["/path/
 | `list_layouts` | the layouts the pager knows and the data fields each one reads |
 | `clear_pager` | empty the queue |
 
-Messages are signed `agent/mcp` unless the agent passes `from`, or you start the server with `deskpager mcp --from claude`. You can also set it once in config with `pluginOptions: { "mcp-notify": { "from": "claude" } }`.
+Messages are signed `agent/mcp` unless the agent passes `from`, or you start the server with `deskpager mcp --from cursor`. You can also set it once in config with `pluginOptions: { "mcp-notify": { "from": "cursor" } }`.
 
 If the pager can't be reached, `preview_packet` and `list_layouts` still work: they use the local layouts and say so.
 

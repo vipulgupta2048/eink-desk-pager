@@ -170,7 +170,7 @@ re-renders all of these images.
 Three small ones ship in the box, and they double as examples:
 
 - **[mcp-notify](plugins/mcp-notify)**: an [MCP](https://modelcontextprotocol.io/docs/getting-started/intro)
-  server, so Claude Code, Cursor, Codex or any other MCP client can page you
+  server, so Command Code, Cursor, Codex or any other MCP client can page you
   when it's done or stuck. Its README has the setup for each one.
 - **[countdown](plugins/countdown)**: `deskpager countdown 2026-12-25 "Christmas"`
 - **[focus](plugins/focus)**: `deskpager focus 25 "write the report"`
